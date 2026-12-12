@@ -1,0 +1,67 @@
+# Mocean Vocal FX 1
+
+A free vocal-effects plugin by **Mikey Ocean**, with two modules in one plugin:
+
+- **A · STUTTER**: tempo-synced vocal stutter and glitch, with rate roll build-ups (1/8 → 1/16 → 1/32), manual, auto and pattern triggers.
+- **B · REVERSE REVERB**: reverse-reverb swells that lead into words and phrases. It has a lookahead "Swell Into Note" mode, a zero-latency "Reversed Tail" mode, and a Capture → Preview → Drag-to-DAW workflow.
+
+Formats: **VST3** (macOS and Windows), **AU** (macOS, passes `auval`), **Standalone**. **AAX** and **CLAP** are optional build switches (see below).
+
+> **Status:** Phase 1 (scaffold). The plugin loads and passes audio through with input and output gain. The DSP modules arrive in Phases 2 and 3. See [`docs/DESIGN.md`](docs/DESIGN.md).
+
+## Repo layout
+| Path | What |
+|---|---|
+| `dsp/` | `ocean_dsp`: pure C++17 DSP library. **No JUCE, no UI**, so it's reusable in other plugins |
+| `plugin/` | JUCE plugin wrapper: processor, parameters (APVTS), editor |
+| `tests/` | Catch2 unit tests for the DSP |
+| `docs/` | Design doc, plus signing, AAX and limitations notes (added as phases land) |
+| `.github/workflows/ci.yml` | macOS universal, Windows and Linux builds. Runs tests, pluginval (strictness 10) and auval |
+
+## Building
+
+Requirements: CMake 3.22 or newer, a C++17 compiler (Xcode 15+, Visual Studio 2022, or GCC 11+/Clang 14+), and Git. JUCE 9.0.7 and Catch2 are fetched automatically on the first configure.
+
+### macOS (universal arm64 + x86_64)
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+cmake --build build --config Release --parallel
+```
+Outputs go to `build/plugin/MoceanVocalFX1_artefacts/Release/{VST3,AU,Standalone}`.
+To install locally, copy the `.component` to `~/Library/Audio/Plug-Ins/Components/` and the `.vst3` to `~/Library/Audio/Plug-Ins/VST3/`.
+
+### Windows
+```bash
+cmake -B build -A x64
+cmake --build build --config Release --parallel
+```
+Copy `Mocean Vocal FX 1.vst3` to `C:\Program Files\Common Files\VST3\`.
+
+### Linux (development and CI only)
+```bash
+sudo apt install libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev \
+  libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libgl-dev
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+```
+
+### Options
+| Option | Default | Purpose |
+|---|---|---|
+| `MVFX_BUILD_PLUGIN` | ON | Build the plugin targets (turn OFF to build only `ocean_dsp` and its tests) |
+| `MVFX_BUILD_TESTS` | ON | Build the unit tests |
+| `MVFX_AAX` | OFF | Add the AAX format (JUCE bundles the AAX SDK; shipping it needs PACE signing, see the design doc §10) |
+| `MVFX_CLAP` | OFF | Add CLAP via `clap-juce-extensions` |
+| `MVFX_JUCE_PATH` | — | Use a local JUCE checkout instead of fetching it |
+
+## Testing
+```bash
+ctest --test-dir build -C Release --output-on-failure
+```
+CI also runs [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on every platform, and `auval -strict -v aufx Mvf1 Mkoc` on macOS.
+
+## Plugin IDs (never change these after release)
+- Manufacturer code: `Mkoc` · Plugin code: `Mvf1`
+- Bundle ID: `com.mikeyocean.moceanvocalfx1`
+
+## Licence
+Built with [JUCE](https://juce.com), used under the JUCE 9 licence (the free Starter tier covers a free release) or the AGPLv3. The DSP and UI are original work. No third-party plugin code or assets are used.

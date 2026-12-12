@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILD_TYPE: Release
+  PLUGIN_NAME: "Mocean Vocal FX 1"
+  ARTEFACTS: build/plugin/MoceanVocalFX1_artefacts/Release
+  PLUGINVAL_STRICTNESS: "10"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (universal)
+            os: macos-14
+            cmake_extra: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+            pluginval_zip: pluginval_macOS.zip
+            pluginval_bin: pluginval.app/Contents/MacOS/pluginval
+          - name: Windows (x64)
+            os: windows-2022
+            cmake_extra: -A x64
+            pluginval_zip: pluginval_Windows.zip
+            pluginval_bin: pluginval.exe
+          - name: Linux (tests + VST3)
+            os: ubuntu-24.04
+            cmake_extra: ""
+            pluginval_zip: pluginval_Linux.zip
+            pluginval_bin: pluginval
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev \
+            libxrender-dev libxi-dev libgl-dev xvfb
+
+      - name: Configure
+        shell: bash
+        run: cmake -B build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} ${{ matrix.cmake_extra }}
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --config ${{ env.BUILD_TYPE }} --parallel 4
+
+      - name: Unit tests
+        shell: bash
+        run: ctest --test-dir build -C ${{ env.BUILD_TYPE }} --output-on-failure
+
+      - name: Download pluginval
+        shell: bash
+        run: |
+          curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval_zip }}"
+          unzip -q pluginval.zip
+          chmod +x "${{ matrix.pluginval_bin }}" || true
+
+      - name: pluginval (VST3)
+        shell: bash
+        run: |
+          RUN=""
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; fi
+          $RUN "./${{ matrix.pluginval_bin }}" --strictness-level $PLUGINVAL_STRICTNESS --validate-in-process \
+            --timeout-ms 300000 --output-dir pluginval-logs "$ARTEFACTS/VST3/$PLUGIN_NAME.vst3"
+
+      - name: pluginval (AU) + auval
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$ARTEFACTS/AU/$PLUGIN_NAME.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -a | grep -i Mkoc || true
+          auval -strict -v aufx Mvf1 Mkoc
+          "./${{ matrix.pluginval_bin }}" --strictness-level $PLUGINVAL_STRICTNESS --validate-in-process \
+            --timeout-ms 300000 --output-dir pluginval-logs \
+            ~/Library/Audio/Plug-Ins/Components/"$PLUGIN_NAME.component"
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp -R "$ARTEFACTS/VST3/$PLUGIN_NAME.vst3" dist/
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cp -R "$ARTEFACTS/AU/$PLUGIN_NAME.component" dist/
+            cp -R "$ARTEFACTS/Standalone/$PLUGIN_NAME.app" dist/
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            cp "$ARTEFACTS/Standalone/$PLUGIN_NAME.exe" dist/
+          fi
+
+      - name: Upload plugins
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoceanVocalFX1-${{ runner.os }}
+          path: dist
+
+      - name: Upload pluginval logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluginval-logs-${{ runner.os }}
+          path: pluginval-logs
+          if-no-files-found: ignore
