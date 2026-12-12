@@ -1,5 +1,6 @@
 add_library(ocean_dsp STATIC
     src/Version.cpp
+    src/stutter/StutterProcessor.cpp
 )
 add_library(ocean::dsp ALIAS ocean_dsp)
 

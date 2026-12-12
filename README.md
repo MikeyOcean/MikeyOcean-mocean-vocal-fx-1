@@ -7,7 +7,7 @@ A free vocal-effects plugin by **Mikey Ocean**, with two modules in one plugin:
 
 Formats: **VST3** (macOS and Windows), **AU** (macOS, passes `auval`), **Standalone**. **AAX** and **CLAP** are optional build switches (see below).
 
-> **Status:** Phase 1 (scaffold). The plugin loads and passes audio through with input and output gain. The DSP modules arrive in Phases 2 and 3. See [`docs/DESIGN.md`](docs/DESIGN.md).
+> **Status:** Phase 2 done. Module A (Stutter) is complete: tempo-synced repeats, 1/8 → 1/32 build-up rolls, manual, MIDI, auto and pattern triggers, per-repeat pitch, reverse, gate, swing, pan and filter, all with click-free slice crossfades. Module B (Reverse Reverb) arrives in Phase 3. See [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 ## Repo layout
 | Path | What |
@@ -56,6 +56,12 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
 ## Testing
 ```bash
 ctest --test-dir build -C Release --output-on-failure
+```
+The DSP tests cover slice timing (including 44.1, 96 and 192 kHz with triplets), grid quantize, roll timing, crossfade continuity (no clicks at slice edges, gate edges, start and stop), reverse-read correctness, pattern determinism, auto triggers, and stability under random settings.
+
+Listening and render harness (no DAW needed):
+```bash
+./build/tests/ocean_render_demo line1.wav line2.wav outdir [--no-beat]   # 48 kHz 16-bit mono inputs
 ```
 CI also runs [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on every platform, and `auval -strict -v aufx Mvf1 Mkoc` on macOS.
 

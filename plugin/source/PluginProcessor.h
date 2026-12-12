@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <ocean/dsp/stutter/StutterProcessor.h>
 #include "Parameters.h"
 
 class MoceanVocalFXProcessor final : public juce::AudioProcessor
@@ -38,11 +39,30 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    /** Read by the editor's timer (message thread). Written once per block on the audio thread. */
+    struct UiStatus
+    {
+        std::atomic<bool>   stutterActive { false };
+        std::atomic<int>    repeatIndex { -1 }, rateIndex { 2 }, patternStep { -1 };
+        std::atomic<float>  inputLevel { 0.0f };
+        std::atomic<bool>   hostPlaying { false };
+        std::atomic<double> bpm { 120.0 };
+    } uiStatus;
+
 private:
+    static constexpr int kChunk = 512;
+
     std::atomic<float>* inGainParam  = nullptr;
     std::atomic<float>* outGainParam = nullptr;
+    std::atomic<float>* aOnParam     = nullptr;
+
+    StutterParamRefs stutterRefs;
+    ocean::dsp::stutter::StutterProcessor stutter;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inGain, outGain;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> aOnGain;
+    juce::AudioBuffer<float> dryScratch;
+    bool midiGate = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MoceanVocalFXProcessor)
 };
