@@ -7,7 +7,8 @@ FetchContent_MakeAvailable(Catch2)
 
 add_executable(ocean_dsp_tests
     TempoMathTests.cpp
-    StutterTests.cpp)
+    StutterTests.cpp
+    TakeRecorderTests.cpp)
 
 target_link_libraries(ocean_dsp_tests PRIVATE ocean::dsp Catch2::Catch2WithMain)
 
@@ -18,3 +19,15 @@ catch_discover_tests(ocean_dsp_tests)
 # Offline render harness (demo audio / listening tests)
 add_executable(ocean_render_demo ${PROJECT_SOURCE_DIR}/tools/render_demo.cpp)
 target_link_libraries(ocean_render_demo PRIVATE ocean::dsp)
+
+# Integration test against the real plugin processor (needs the plugin targets)
+if(MVFX_BUILD_PLUGIN)
+    add_executable(plugin_capture_test PluginCaptureTest.cpp)
+    target_link_libraries(plugin_capture_test PRIVATE MoceanVocalFX1)
+    # Reuse the plugin's own include paths and JUCE/plugin definitions (modules are compiled into MoceanVocalFX1).
+    target_include_directories(plugin_capture_test PRIVATE ${PROJECT_SOURCE_DIR}/plugin/source
+        $<TARGET_PROPERTY:MoceanVocalFX1,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(plugin_capture_test PRIVATE $<TARGET_PROPERTY:MoceanVocalFX1,COMPILE_DEFINITIONS>)
+    target_compile_features(plugin_capture_test PRIVATE cxx_std_17)
+    add_test(NAME plugin_capture_test COMMAND plugin_capture_test)
+endif()

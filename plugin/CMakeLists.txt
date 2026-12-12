@@ -35,6 +35,7 @@ endif()
 target_sources(MoceanVocalFX1 PRIVATE
     source/PluginProcessor.cpp
     source/PluginEditor.cpp
+    source/CapturePanel.cpp
     source/Parameters.cpp)
 
 target_include_directories(MoceanVocalFX1 PRIVATE source)

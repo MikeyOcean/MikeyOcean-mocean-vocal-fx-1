@@ -3,6 +3,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
+class CapturePanel;
+
 namespace Theme
 {
     inline const juce::Colour background { 0xff0b1117 };
@@ -68,7 +70,7 @@ public:
     void resized() override;
 
     static constexpr int baseWidth  = 1120;
-    static constexpr int baseHeight = 700;
+    static constexpr int baseHeight = 840;
 
 private:
     void timerCallback() override;
@@ -107,6 +109,7 @@ private:
     std::vector<std::unique_ptr<Cell>> cells;
     StutterPad pad;
     StepSequencer sequencer;
+    std::unique_ptr<CapturePanel> capture;
 
     juce::Rectangle<float> sectionA, sectionB, statusArea;
     juce::String statusText;

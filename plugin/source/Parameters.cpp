@@ -78,6 +78,8 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                                                        NormalisableRange<float> (-24.0f, 24.0f, 0.01f), 0.0f, dbAttr));
     layout.add (std::make_unique<AudioParameterBool> (pid (ParamIDs::aOn), "Stutter On", true));
     layout.add (std::make_unique<AudioParameterBool> (pid (ParamIDs::bOn), "Reverse Reverb On", true));
+    layout.add (std::make_unique<AudioParameterFloat> (pid (ParamIDs::capBpm), "Capture Tempo",
+                                                       NormalisableRange<float> (40.0f, 220.0f, 0.1f), 90.0f, unit ("BPM")));
 
     // ---- module A: stutter --------------------------------------------------------------
     auto a = std::make_unique<AudioProcessorParameterGroup> ("stutter", "Stutter", " | ");

@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <ocean/dsp/stutter/StutterProcessor.h>
+#include <ocean/dsp/capture/TakeRecorder.h>
 #include "Parameters.h"
 
 class MoceanVocalFXProcessor final : public juce::AudioProcessor
@@ -49,12 +50,23 @@ public:
         std::atomic<double> bpm { 120.0 };
     } uiStatus;
 
+    /** Capture recorder (record a take, play it through the FX, print the result). */
+    ocean::dsp::capture::TakeRecorder& getRecorder() noexcept { return recorder; }
+    static constexpr double kCaptureSeconds = 32.0;
+
+    /** Writes the take (dry) or the printed FX pass to a 24-bit WAV. Message thread only; fails while recording/playing. */
+    juce::Result exportTake (bool fx, const juce::File& destination);
+    /** Default export folder: ~/Music/Mocean Vocal FX 1 */
+    static juce::File getExportFolder();
+
 private:
     static constexpr int kChunk = 512;
 
     std::atomic<float>* inGainParam  = nullptr;
     std::atomic<float>* outGainParam = nullptr;
     std::atomic<float>* aOnParam     = nullptr;
+    std::atomic<float>* capBpmParam  = nullptr;
+    ocean::dsp::capture::TakeRecorder recorder;
 
     StutterParamRefs stutterRefs;
     ocean::dsp::stutter::StutterProcessor stutter;

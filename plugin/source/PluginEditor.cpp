@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "CapturePanel.h"
 
 using namespace juce;
 
@@ -304,6 +305,8 @@ MoceanVocalFXEditor::MoceanVocalFXEditor (MoceanVocalFXProcessor& p)
 
     addAndMakeVisible (pad);
     addAndMakeVisible (sequencer);
+    capture = std::make_unique<CapturePanel> (p);
+    addAndMakeVisible (*capture);
 
     setResizable (true, true);
     setResizeLimits (baseWidth * 3 / 4, baseHeight * 3 / 4, baseWidth * 2, baseHeight * 2);
@@ -317,6 +320,7 @@ MoceanVocalFXEditor::MoceanVocalFXEditor (MoceanVocalFXProcessor& p)
 MoceanVocalFXEditor::~MoceanVocalFXEditor()
 {
     stopTimer();
+    capture.reset();
     setLookAndFeel (nullptr);
 }
 
@@ -475,6 +479,9 @@ void MoceanVocalFXEditor::resized()
 
     area = area.reduced (14 * s, 6 * s);
     area.removeFromBottom (6 * s);
+    capture->setScale (s);
+    capture->setBounds (area.removeFromBottom (128 * s).toNearestInt());
+    area.removeFromBottom (10 * s);
     sectionA = area.removeFromLeft (area.getWidth() * 0.70f);
     area.removeFromLeft (12 * s);
     sectionB = area;

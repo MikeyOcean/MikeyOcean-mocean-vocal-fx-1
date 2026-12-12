@@ -11,6 +11,7 @@ namespace ParamIDs
     inline constexpr const char* outGain = "outGain";
     inline constexpr const char* aOn     = "aOn";
     inline constexpr const char* bOn     = "bOn";
+    inline constexpr const char* capBpm  = "capBpm";
 
     // module A: stutter
     inline constexpr const char* aTimeMode   = "aTimeMode";
