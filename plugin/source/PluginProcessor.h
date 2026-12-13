@@ -5,6 +5,7 @@
 #include <ocean/dsp/capture/TakeRecorder.h>
 #include <ocean/dsp/reverb/ReverseReverb.h>
 #include "Parameters.h"
+#include "Presets.h"
 
 class MoceanVocalFXProcessor final : public juce::AudioProcessor, private juce::AsyncUpdater
 {
@@ -30,10 +31,11 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 12.0; }   // reverb decay + swell window
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    // Factory presets are exposed to the host as programs.
+    int getNumPrograms() override { return presets.numFactory(); }
+    int getCurrentProgram() override { return currentProgram; }
+    void setCurrentProgram (int index) override;
+    const juce::String getProgramName (int index) override { return presets.factoryName (index); }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -55,6 +57,18 @@ public:
         std::atomic<bool>   prepared { false };
     } uiStatus;
 
+    PresetManager presets { apvts };
+
+    /** Live display feed: one bin per kScopeBin samples, written by the audio thread, read by the UI. */
+    struct ScopeBin
+    {
+        float in = 0.0f, out = 0.0f, swell = 0.0f;
+        bool stutter = false, beat = false, bar = false;
+    };
+    static constexpr int kScopeBin = 256;
+    juce::AbstractFifo scopeFifo { 4096 };
+    std::array<ScopeBin, 4096> scopeData {};
+
     /** Capture recorder (record a take, play it through the FX, print the result). */
     ocean::dsp::capture::TakeRecorder& getRecorder() noexcept { return recorder; }
     static constexpr double kCaptureSeconds = 32.0;
@@ -63,7 +77,7 @@ public:
     juce::Result exportTake (bool fx, const juce::File& destination);
     /** Renders a reverse swell for the first word of the take (current module B settings) and writes it.
         `info` gets a one-line placement hint. Message thread only. */
-    juce::Result exportSwell (const juce::File& destination, juce::String& info);
+    juce::Result exportSwell (const juce::File& destination, juce::String& info, int64_t searchFrom = 0);
     /** Tempo used for Capture renders: the host's if it reports one, otherwise the Capture Tempo. */
     double captureTempo() const;
 
@@ -92,6 +106,13 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> aOnGain;
     juce::AudioBuffer<float> dryScratch;
     bool midiGate = false;
+    int currentProgram = 0;
+
+    // scope accumulation (audio thread)
+    ScopeBin scopeAcc;
+    int scopeCount = 0;
+    double scopeLastPpq = -1.0;
+    void pushScope (const float* const* in, const float* const* out, int chans, int n, double ppqStart, double ppqPerSample, bool ppqValid) noexcept;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MoceanVocalFXProcessor)
 };

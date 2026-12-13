@@ -32,4 +32,22 @@ if(MVFX_BUILD_PLUGIN)
     target_compile_definitions(plugin_capture_test PRIVATE $<TARGET_PROPERTY:MoceanVocalFX1,COMPILE_DEFINITIONS>)
     target_compile_features(plugin_capture_test PRIVATE cxx_std_17)
     add_test(NAME plugin_capture_test COMMAND plugin_capture_test)
+
+    add_executable(plugin_state_test PluginStateTest.cpp)
+    target_link_libraries(plugin_state_test PRIVATE MoceanVocalFX1)
+    target_include_directories(plugin_state_test PRIVATE ${PROJECT_SOURCE_DIR}/plugin/source
+        $<TARGET_PROPERTY:MoceanVocalFX1,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(plugin_state_test PRIVATE $<TARGET_PROPERTY:MoceanVocalFX1,COMPILE_DEFINITIONS>)
+    target_compile_features(plugin_state_test PRIVATE cxx_std_17)
+    add_test(NAME plugin_state_test COMMAND plugin_state_test)
+endif()
+
+# Headless UI snapshot with audio running (visual check of the live display)
+if(MVFX_BUILD_PLUGIN)
+    add_executable(plugin_ui_snapshot ${PROJECT_SOURCE_DIR}/tools/ui_snapshot.cpp)
+    target_link_libraries(plugin_ui_snapshot PRIVATE MoceanVocalFX1)
+    target_include_directories(plugin_ui_snapshot PRIVATE ${PROJECT_SOURCE_DIR}/plugin/source
+        $<TARGET_PROPERTY:MoceanVocalFX1,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(plugin_ui_snapshot PRIVATE $<TARGET_PROPERTY:MoceanVocalFX1,COMPILE_DEFINITIONS>)
+    target_compile_features(plugin_ui_snapshot PRIVATE cxx_std_17)
 endif()

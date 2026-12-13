@@ -1,5 +1,7 @@
 #include "PluginEditor.h"
 #include "CapturePanel.h"
+#include "ScopeView.h"
+#include "BinaryData.h"
 
 using namespace juce;
 
@@ -354,6 +356,36 @@ MoceanVocalFXEditor::MoceanVocalFXEditor (MoceanVocalFXProcessor& p)
     addAndMakeVisible (sequencer);
     capture = std::make_unique<CapturePanel> (p);
     addAndMakeVisible (*capture);
+    scope = std::make_unique<ScopeView> (p);
+    addAndMakeVisible (*scope);
+
+    // Header: logo + preset browser
+    logo = ImageCache::getFromMemory (MvfxAssets::ocean_logo_png, MvfxAssets::ocean_logo_pngSize);
+    presetBox.setTooltip ("Presets: factory sounds first, then your own saved presets");
+    prevPreset.setTooltip ("Previous preset");
+    nextPreset.setTooltip ("Next preset");
+    savePreset.setTooltip ("Save the current settings as your own preset");
+    deletePreset.setTooltip ("Delete the selected user preset (factory presets can't be deleted)");
+    for (auto* b : { &prevPreset, &nextPreset, &savePreset, &deletePreset })
+    {
+        b->setColour (TextButton::buttonColourId, Theme::panelHi);
+        b->setColour (TextButton::textColourOffId, Theme::text);
+        addAndMakeVisible (*b);
+    }
+    addAndMakeVisible (presetBox);
+    presetBox.onChange = [this]
+    {
+        const int id = presetBox.getSelectedId();
+        if (id <= 0) return;
+        if (id < 1000) processor.presets.loadFactory (id - 1);
+        else           processor.presets.loadUser (presetBox.getItemText (presetBox.indexOfItemId (id)));
+        shownPreset = processor.presets.currentName();
+    };
+    prevPreset.onClick   = [this] { stepPreset (-1); };
+    nextPreset.onClick   = [this] { stepPreset (+1); };
+    savePreset.onClick   = [this] { askSavePreset(); };
+    deletePreset.onClick = [this] { askDeletePreset(); };
+    refreshPresetList();
 
     setResizable (true, true);
     setResizeLimits (baseWidth * 3 / 4, baseHeight * 3 / 4, baseWidth * 2, baseHeight * 2);
@@ -368,6 +400,7 @@ MoceanVocalFXEditor::~MoceanVocalFXEditor()
 {
     stopTimer();
     capture.reset();
+    scope.reset();
     setLookAndFeel (nullptr);
 }
 
@@ -473,17 +506,95 @@ void MoceanVocalFXEditor::layoutRow (Rectangle<float> row, const StringArray& id
     }
 }
 
+void MoceanVocalFXEditor::refreshPresetList()
+{
+    presetBox.clear (dontSendNotification);
+    auto& pm = processor.presets;
+    presetBox.addSectionHeading ("Factory");
+    for (int i = 0; i < pm.numFactory(); ++i)
+        presetBox.addItem (pm.factoryName (i), i + 1);
+    const auto user = pm.userPresetNames();
+    if (! user.isEmpty())
+    {
+        presetBox.addSeparator();
+        presetBox.addSectionHeading ("My Presets");
+        for (int i = 0; i < user.size(); ++i)
+            presetBox.addItem (user[i], 1000 + i);
+    }
+
+    shownPreset = pm.currentName();
+    int selected = 0;
+    for (int i = 0; i < presetBox.getNumItems(); ++i)
+        if (presetBox.getItemText (i) == shownPreset) selected = presetBox.getItemId (i);
+    if (selected != 0) presetBox.setSelectedId (selected, dontSendNotification);
+    else               presetBox.setText (shownPreset, dontSendNotification);
+    deletePreset.setEnabled (selected >= 1000);
+}
+
+void MoceanVocalFXEditor::stepPreset (int delta)
+{
+    const int n = presetBox.getNumItems();
+    if (n == 0) return;
+    int idx = presetBox.getSelectedItemIndex();
+    idx = idx < 0 ? 0 : (idx + delta + n) % n;
+    presetBox.setSelectedItemIndex (idx, sendNotificationSync);
+    refreshPresetList();
+}
+
+void MoceanVocalFXEditor::askSavePreset()
+{
+    auto* w = new AlertWindow ("Save preset", "Name your preset:", MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("name", processor.presets.currentName() == "Init" ? String() : processor.presets.currentName());
+    w->addButton ("Save", 1, KeyPress (KeyPress::returnKey));
+    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+    Component::SafePointer<MoceanVocalFXEditor> safe (this);
+    w->enterModalState (true, ModalCallbackFunction::create ([safe, w] (int result)
+    {
+        if (result != 1 || safe == nullptr) return;
+        const auto r = safe->processor.presets.saveUser (w->getTextEditorContents ("name"));
+        if (r.failed())
+            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Couldn't save", r.getErrorMessage());
+        safe->refreshPresetList();
+    }), true);
+}
+
+void MoceanVocalFXEditor::askDeletePreset()
+{
+    if (presetBox.getSelectedId() < 1000) return;
+    const auto name = presetBox.getText();
+    Component::SafePointer<MoceanVocalFXEditor> safe (this);
+    deleteBox = AlertWindow::showScopedAsync (
+        MessageBoxOptions{}.withIconType (MessageBoxIconType::QuestionIcon)
+                           .withTitle ("Delete preset")
+                           .withMessage ("Delete \"" + name + "\"? This can't be undone.")
+                           .withButton ("Delete", 1)
+                           .withButton ("Cancel", 0)
+                           .withAssociatedComponent (this),
+        [safe, name] (int result)
+        {
+            if (result != 1 || safe == nullptr) return;
+            safe->processor.presets.deleteUser (name);
+            safe->processor.presets.setCurrentName (name + " (deleted)");
+            safe->refreshPresetList();
+        });
+}
+
 void MoceanVocalFXEditor::paint (Graphics& g)
 {
     const float s = (float) getWidth() / (float) baseWidth;
     g.fillAll (Theme::background);
 
-    g.setColour (Theme::text);
-    g.setFont (FontOptions (22.0f * s, Font::bold));
-    g.drawText ("MOCEAN VOCAL FX 1", Rectangle<float> (20 * s, 10 * s, 400 * s, 30 * s), Justification::centredLeft);
-    g.setColour (Theme::accent);
-    g.setFont (FontOptions (12.0f * s));
-    g.drawText ("STUTTER  /  REVERSE REVERB   |   MIKEY OCEAN", Rectangle<float> (20 * s, 38 * s, 500 * s, 16 * s), Justification::centredLeft);
+    if (logo.isValid())
+        g.drawImage (logo, logoArea, RectanglePlacement::centred | RectanglePlacement::onlyReduceInSize);
+    {
+        auto t = titleArea;
+        g.setColour (Theme::text);
+        g.setFont (FontOptions (22.0f * s, Font::bold));
+        g.drawText ("MOCEAN VOCAL FX 1", t.removeFromTop (t.getHeight() * 0.58f), Justification::bottomLeft);
+        g.setColour (Theme::accent);
+        g.setFont (FontOptions (12.0f * s));
+        g.drawText ("STUTTER  /  REVERSE REVERB   |   MIKEY OCEAN", t, Justification::topLeft);
+    }
 
     for (auto* r : { &sectionA, &sectionB })
     {
@@ -524,8 +635,24 @@ void MoceanVocalFXEditor::resized()
     const float s = (float) getWidth() / (float) baseWidth;
     auto area = getLocalBounds().toFloat();
 
-    auto header = area.removeFromTop (70 * s);
+    auto header = area.removeFromTop (76 * s);
     layoutRow (header.removeFromRight (180 * s).reduced (0, 2 * s), { ParamIDs::inGain, ParamIDs::outGain }, s);
+    {
+        auto h = header.reduced (16 * s, 8 * s);
+        logoArea = h.removeFromLeft (64 * s);
+        h.removeFromLeft (12 * s);
+        titleArea = h.removeFromLeft (330 * s);
+        auto bar = h.withSizeKeepingCentre (jmin (h.getWidth(), 470 * s), 30 * s);
+        prevPreset.setBounds (bar.removeFromLeft (30 * s).toNearestInt());
+        bar.removeFromLeft (4 * s);
+        deletePreset.setBounds (bar.removeFromRight (70 * s).toNearestInt());
+        bar.removeFromRight (4 * s);
+        savePreset.setBounds (bar.removeFromRight (56 * s).toNearestInt());
+        bar.removeFromRight (4 * s);
+        nextPreset.setBounds (bar.removeFromRight (30 * s).toNearestInt());
+        bar.removeFromRight (4 * s);
+        presetBox.setBounds (bar.toNearestInt());
+    }
     for (auto* id : { ParamIDs::inGain, ParamIDs::outGain })
         if (auto* c = find (id))
             static_cast<Slider*> (c->control.get())->setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
@@ -534,6 +661,8 @@ void MoceanVocalFXEditor::resized()
     area.removeFromBottom (6 * s);
     capture->setScale (s);
     capture->setBounds (area.removeFromBottom (128 * s).toNearestInt());
+    area.removeFromBottom (10 * s);
+    scope->setBounds (area.removeFromBottom (86 * s).toNearestInt());
     area.removeFromBottom (10 * s);
     sectionA = area.removeFromLeft (area.getWidth() * 0.70f);
     area.removeFromLeft (12 * s);
@@ -654,6 +783,10 @@ void MoceanVocalFXEditor::timerCallback()
         statusText = t;
         repaint (statusArea.toNearestInt().expanded (2));
     }
+
+    // Preset name (sessions or host program changes can change it)
+    if (processor.presets.currentName() != shownPreset)
+        refreshPresetList();
 
     // Module B status
     {

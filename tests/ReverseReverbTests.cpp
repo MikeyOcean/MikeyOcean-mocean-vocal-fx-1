@@ -296,3 +296,21 @@ TEST_CASE ("latency is set from the host tempo on the first block, even if the h
     rr.process (ch, nullptr, 2, 256, t);
     REQUIRE (rr.getLatencySamples() == ReverseReverb::latencyFor (p, kSr, 90.0));
 }
+
+TEST_CASE ("offline capture swell: a marker picks a later word")
+{
+    auto p = baseParams();
+    p.windowIndex = 1;
+    const int64_t len = 144000, first = 10000, second = 90000;
+    std::vector<float> take (static_cast<size_t> (len));
+    for (int64_t n = 0; n < len; ++n) take[static_cast<size_t> (n)] = word (n, first) + word (n, second);
+
+    auto a = ReverseReverb::renderOfflineSwell (take.data(), take.data(), len, kSr, kBpm, p);
+    auto b = ReverseReverb::renderOfflineSwell (take.data(), take.data(), len, kSr, kBpm, p, 60000);
+    REQUIRE (a.onsetSample <= first);
+    REQUIRE (a.onsetSample > first - 300);
+    REQUIRE (b.onsetSample <= second);
+    REQUIRE (b.onsetSample > second - 300);
+    auto none = ReverseReverb::renderOfflineSwell (take.data(), take.data(), len, kSr, kBpm, p, 110000);
+    REQUIRE (none.left.empty());   // nothing after the marker
+}

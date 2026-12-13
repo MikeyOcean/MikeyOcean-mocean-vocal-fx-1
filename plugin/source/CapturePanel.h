@@ -41,7 +41,11 @@ private:
     {
         explicit Waveform (ocean::dsp::capture::TakeRecorder& r) : rec (r) {}
         void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        int64_t shownSamples() const;
         ocean::dsp::capture::TakeRecorder& rec;
+        int64_t swellMarker = -1;   // take position the swell's word search starts from (-1 = first word)
     };
 
     MoceanVocalFXProcessor& processor;

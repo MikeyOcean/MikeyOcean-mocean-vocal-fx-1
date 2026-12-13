@@ -72,6 +72,26 @@ void CapturePanel::DragTile::mouseDrag (const MouseEvent& e)
 void CapturePanel::DragTile::mouseUp (const MouseEvent&) { dragging = false; }
 
 //==============================================================================
+int64_t CapturePanel::Waveform::shownSamples() const
+{
+    // Show at least 8 s so short takes don't look stretched; grow with the take.
+    return std::max<int64_t> (rec.takeLength(), (int64_t) (8.0 * rec.sampleRate()));
+}
+
+void CapturePanel::Waveform::mouseDown (const MouseEvent& e)
+{
+    if (rec.takeLength() <= 0 || rec.state() != State::Idle) return;
+    const auto pos = (int64_t) ((double) e.position.x / jmax (1, getWidth()) * (double) shownSamples());
+    swellMarker = jlimit<int64_t> (0, rec.takeLength() - 1, pos);
+    repaint();
+}
+
+void CapturePanel::Waveform::mouseDoubleClick (const MouseEvent&)
+{
+    swellMarker = -1;
+    repaint();
+}
+
 void CapturePanel::Waveform::paint (Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
@@ -92,8 +112,7 @@ void CapturePanel::Waveform::paint (Graphics& g)
         return;
     }
 
-    // Show at least 8 s so short takes don't look stretched; grow with the take.
-    const int64_t shown = std::max<int64_t> (len, (int64_t) (8.0 * sr));
+    const int64_t shown = shownSamples();
     const int64_t bin = rec.samplesPerBin();
     const int binsUsed = (int) std::min<int64_t> (ocean::dsp::capture::TakeRecorder::kOverviewBins, (len + bin - 1) / bin);
     const float mid = r.getCentreY(), half = r.getHeight() * 0.45f;
@@ -137,6 +156,16 @@ void CapturePanel::Waveform::paint (Graphics& g)
         g.drawLine (x, r.getY() + 2.0f, x, r.getBottom() - 2.0f, 1.5f);
     }
 
+    if (swellMarker >= 0 && swellMarker < len)
+    {
+        const float x = r.getX() + r.getWidth() * (float) swellMarker / (float) shown;
+        const Colour purple (0xff8f7bff);
+        g.setColour (purple);
+        g.drawLine (x, r.getY() + 2.0f, x, r.getBottom() - 2.0f, 2.0f);
+        g.setFont (FontOptions (10.5f, Font::bold));
+        g.drawText ("SWELL INTO NEXT WORD >", Rectangle<float> (x + 4.0f, r.getY() + 3.0f, 170.0f, 14.0f), Justification::centredLeft);
+    }
+
     g.setColour (Theme::textDim);
     g.setFont (FontOptions (11.0f));
     g.drawText (formatTime (len, sr), r.reduced (8.0f, 4.0f), Justification::topRight);
@@ -165,11 +194,12 @@ CapturePanel::CapturePanel (MoceanVocalFXProcessor& p) : processor (p), rec (p.g
     clearButton.setTooltip ("Delete the take");
     saveFxButton.setTooltip ("Save the processed take (the last time it played through the effects) as a 24-bit WAV");
     saveDryButton.setTooltip ("Save the raw recorded take as a 24-bit WAV");
-    waveform.setTooltip ("Teal = your recorded take. Coral = the processed (FX) version from the last playback.");
+    waveform.setTooltip ("Teal = your recorded take. Coral = the processed (FX) version from the last playback. "
+                         "Click just before a word to build the reverse SWELL into that word (double-click to reset to the first word).");
     bpmSlider.setTooltip ("Tempo for the stutter while you play a take with the DAW stopped (or in the standalone app). "
                           "When your DAW is playing, its tempo is used instead.");
 
-    recButton.onClick   = [this] { rec.requestRecord(); showMessage ("Recording..."); };
+    recButton.onClick   = [this] { waveform.swellMarker = -1; rec.requestRecord(); showMessage ("Recording..."); };
     stopButton.onClick  = [this] { rec.requestStop(); };
     playButton.onClick  = [this]
     {
@@ -177,7 +207,7 @@ CapturePanel::CapturePanel (MoceanVocalFXProcessor& p) : processor (p), rec (p.g
         rec.setLoop (loopButton.getToggleState());
         rec.requestPlay();
     };
-    clearButton.onClick = [this] { rec.requestClear(); showMessage ("Take cleared."); };
+    clearButton.onClick = [this] { waveform.swellMarker = -1; rec.requestClear(); showMessage ("Take cleared."); };
     loopButton.setToggleState (rec.isLooping(), dontSendNotification);
     loopButton.onClick  = [this] { rec.setLoop (loopButton.getToggleState()); };
     saveFxButton.onClick    = [this] { saveAs (Kind::Fx); };
@@ -211,7 +241,7 @@ void CapturePanel::showMessage (const String& m, bool error)
 File CapturePanel::writeFile (Kind kind, const File& file)
 {
     String info;
-    const auto result = kind == Kind::Swell ? processor.exportSwell (file, info)
+    const auto result = kind == Kind::Swell ? processor.exportSwell (file, info, jmax<int64_t> (0, waveform.swellMarker))
                                             : processor.exportTake (kind == Kind::Fx, file);
     if (result.failed()) { showMessage (result.getErrorMessage(), true); return {}; }
     showMessage (kind == Kind::Swell ? info : "Saved " + file.getFileName() + " (also in Music/Mocean Vocal FX 1)");

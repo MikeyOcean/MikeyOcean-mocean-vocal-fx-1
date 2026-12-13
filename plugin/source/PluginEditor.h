@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 
 class CapturePanel;
+class ScopeView;
 
 namespace Theme
 {
@@ -70,7 +71,7 @@ public:
     void resized() override;
 
     static constexpr int baseWidth  = 1120;
-    static constexpr int baseHeight = 840;
+    static constexpr int baseHeight = 940;
 
 private:
     void timerCallback() override;
@@ -112,6 +113,19 @@ private:
     StutterPad pad;
     StepSequencer sequencer;
     std::unique_ptr<CapturePanel> capture;
+    std::unique_ptr<ScopeView> scope;
+
+    // header: logo + presets
+    juce::Image logo;
+    juce::Rectangle<float> logoArea, titleArea;
+    juce::ComboBox presetBox;
+    juce::TextButton prevPreset { "<" }, nextPreset { ">" }, savePreset { "SAVE" }, deletePreset { "DELETE" };
+    juce::String shownPreset;
+    void refreshPresetList();
+    void stepPreset (int delta);
+    void askSavePreset();
+    void askDeletePreset();
+    juce::ScopedMessageBox deleteBox;
 
     juce::Rectangle<float> sectionA, sectionB, statusArea;
     juce::String statusText;

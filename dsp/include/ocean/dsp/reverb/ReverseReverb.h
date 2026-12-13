@@ -93,7 +93,8 @@ namespace ocean::dsp::reverb
         /** Latency the Swell mode needs for a window: W + ceil(W/4) + W. Reversed Tail needs 0. */
         static int latencyFor (const Params& p, double sampleRate, double bpm) noexcept;
 
-        /** Offline (message thread; allocates): a swell for the first word of a recorded take.
+        /** Offline (message thread; allocates): a swell for the first word of a recorded take at or after
+            `searchFrom` (lets the user pick which word).
             The result ends where the word starts and is exactly one window long (+ crossfade),
             so dropped one window before the word it lands on the grid. */
         struct OfflineSwell
@@ -103,7 +104,7 @@ namespace ocean::dsp::reverb
             int swellSamples = 0;       // length of the rising part (file length minus the short fade after the peak)
         };
         static OfflineSwell renderOfflineSwell (const float* left, const float* right, int64_t length,
-                                                double sampleRate, double bpm, const Params& p);
+                                                double sampleRate, double bpm, const Params& p, int64_t searchFrom = 0);
 
     private:
         struct Job

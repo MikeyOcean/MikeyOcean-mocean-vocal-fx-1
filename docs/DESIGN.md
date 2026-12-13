@@ -234,3 +234,11 @@ JUCE 8+ ships the AAX SDK, so the code side is just a CMake switch. Your side:
 - **Reversed Tail** applies a built-in rising envelope per window, so each reversed window always swells into the next grid line.
 - **Capture swell:** `renderOfflineSwell()` finds the first word of the take, builds the swell with full lookahead, and writes a file exactly one window long (+ fade) that peaks where the word starts.
 - **Measured:** Swell Into Note ≈ 1.6 % and Reversed Tail ≈ 1.0 % of one core at 48 kHz. The worst 512-sample block used under 25 % of its time budget. FDN RT60 is within ±20 % of the setting.
+
+
+## 13. Phase 4 implementation notes (2026-12-13)
+- **Header:** the OCEAN logo (`plugin/resources/ocean_logo.png`, embedded with `juce_add_binary_data`), the title, a preset browser (previous/next, list, save, delete) and input/output gain.
+- **Live display:** the audio thread writes one bin per 256 samples (input peak, output peak, stutter active, swell level, beat/bar flags) to a lock-free FIFO. The UI keeps 6 s of history and shifts the input lane by the reported latency so swells line up before the words.
+- **Presets:** factory presets are defined in code on top of the defaults (adding parameters never breaks them) and exposed to hosts as programs. User presets are XML files in the app-data folder. The preset name is part of the saved state.
+- **State recall:** after `replaceState`, every parameter is pushed explicitly so switch and choice parameters come back to their exact saved value (pluginval checks this).
+- **Capture:** clicking the take waveform places a marker, and the swell is built from the first word after it.

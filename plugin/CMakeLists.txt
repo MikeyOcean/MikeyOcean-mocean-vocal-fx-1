@@ -32,10 +32,16 @@ if(MVFX_CLAP)
         CLAP_FEATURES audio-effect reverb delay glitch)
 endif()
 
+juce_add_binary_data(MoceanVocalFX1Assets
+    NAMESPACE MvfxAssets
+    SOURCES resources/ocean_logo.png)
+
 target_sources(MoceanVocalFX1 PRIVATE
     source/PluginProcessor.cpp
     source/PluginEditor.cpp
     source/CapturePanel.cpp
+    source/Presets.cpp
+    source/ScopeView.cpp
     source/Parameters.cpp)
 
 target_include_directories(MoceanVocalFX1 PRIVATE source)
@@ -49,6 +55,7 @@ target_compile_definitions(MoceanVocalFX1 PUBLIC
 target_link_libraries(MoceanVocalFX1
     PRIVATE
         ocean::dsp
+        MoceanVocalFX1Assets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC

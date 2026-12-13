@@ -214,6 +214,16 @@ void MoceanVocalFXProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffe
                 buffer.getWritePointer (ch)[start + i] *= g;
         }
 
+        // Live display
+        {
+            scopeAcc.stutter = scopeAcc.stutter || stutter.getStatus().active;
+            scopeAcc.swell = std::max (scopeAcc.swell, reverse.getStatus().swellLevel);
+            const float* inCh[2]  { dryScratch.getReadPointer (0), dryScratch.getReadPointer (chans > 1 ? 1 : 0) };
+            const float* outCh[2] { buffer.getReadPointer (0) + start, buffer.getReadPointer (chans > 1 ? 1 : 0) + start };
+            pushScope (inCh, outCh, chans, n, chunkTransport.ppq, ppqPerSample,
+                       chunkTransport.isPlaying && chunkTransport.hasPpq);
+        }
+
         // Capture: print the processed take
         const float* outChans[2] { buffer.getReadPointer (0) + start, chans > 1 ? buffer.getReadPointer (1) + start : nullptr };
         recorder.processOutput (outChans, chans, n);
@@ -227,6 +237,52 @@ void MoceanVocalFXProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffe
     uiStatus.inputLevel    = s.inputLevel;
     uiStatus.swellLevel    = reverse.getStatus().swellLevel;
     checkLatency();
+}
+
+void MoceanVocalFXProcessor::pushScope (const float* const* in, const float* const* out, int chans, int n,
+                                        double ppqStart, double ppqPerSample, bool ppqValid) noexcept
+{
+    for (int i = 0; i < n; ++i)
+    {
+        for (int ch = 0; ch < jmin (2, chans); ++ch)
+        {
+            scopeAcc.in  = jmax (scopeAcc.in,  std::abs (in[ch][i]));
+            scopeAcc.out = jmax (scopeAcc.out, std::abs (out[ch][i]));
+        }
+        if (ppqValid)
+        {
+            const double ppq = ppqStart + i * ppqPerSample;
+            const auto beatNow = (int64_t) std::floor (ppq);
+            if (scopeLastPpq >= 0.0 && beatNow != (int64_t) std::floor (scopeLastPpq))
+            {
+                scopeAcc.beat = true;
+                if (beatNow % 4 == 0) scopeAcc.bar = true;
+            }
+            scopeLastPpq = ppq;
+        }
+        else
+        {
+            scopeLastPpq = -1.0;
+        }
+
+        if (++scopeCount >= kScopeBin)
+        {
+            int s1, n1, s2, n2;
+            scopeFifo.prepareToWrite (1, s1, n1, s2, n2);
+            if (n1 > 0) scopeData[(size_t) s1] = scopeAcc;      // dropped if the UI isn't reading (FIFO full)
+            scopeFifo.finishedWrite (n1);
+            scopeAcc = ScopeBin{};
+            scopeCount = 0;
+        }
+    }
+}
+
+void MoceanVocalFXProcessor::setCurrentProgram (int index)
+{
+    if (! isPositiveAndBelow (index, presets.numFactory())) return;
+    currentProgram = index;
+    // Hosts call this on the message thread; parameter changes are safe there.
+    presets.loadFactory (index);
 }
 
 void MoceanVocalFXProcessor::processBlockBypassed (AudioBuffer<float>& buffer, MidiBuffer&)
@@ -281,7 +337,7 @@ static Result writeWav24 (const File& destination, const float* const* data, int
     return Result::ok();
 }
 
-Result MoceanVocalFXProcessor::exportSwell (const File& destination, String& info)
+Result MoceanVocalFXProcessor::exportSwell (const File& destination, String& info, int64_t searchFrom)
 {
     using State = ocean::dsp::capture::TakeRecorder::State;
     if (recorder.state() != State::Idle || recorder.hasPendingRequest())
@@ -291,9 +347,11 @@ Result MoceanVocalFXProcessor::exportSwell (const File& destination, String& inf
 
     const double bpm = captureTempo();
     const auto swell = ocean::dsp::reverb::ReverseReverb::renderOfflineSwell (
-        recorder.take (0).data(), recorder.take (1).data(), recorder.takeLength(), recorder.sampleRate(), bpm, reverseRefs.read());
+        recorder.take (0).data(), recorder.take (1).data(), recorder.takeLength(), recorder.sampleRate(), bpm, reverseRefs.read(),
+        searchFrom);
     if (swell.left.empty())
-        return Result::fail ("No vocal found in the take (it's silent).");
+        return Result::fail (searchFrom > 0 ? "No vocal found after the swell marker: move it before a word."
+                                            : "No vocal found in the take (it's silent).");
 
     const float* data[2] { swell.left.data(), swell.right.data() };
     auto r = writeWav24 (destination, data, 2, (int64_t) swell.left.size(), recorder.sampleRate());
@@ -341,7 +399,23 @@ void MoceanVocalFXProcessor::setStateInformation (const void* data, int sizeInBy
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (ValueTree::fromXml (*xml));
+        {
+            const auto tree = ValueTree::fromXml (*xml);
+            apvts.replaceState (tree);
+
+            // replaceState skips parameters whose current value already *means* the same thing (e.g. a switch
+            // at 0.77 vs a saved 1). Hosts expect the exact saved value back, so push every value explicitly.
+            for (int i = 0; i < tree.getNumChildren(); ++i)
+            {
+                const auto child = tree.getChild (i);
+                if (auto* p = apvts.getParameter (child.getProperty ("id").toString()))
+                {
+                    const float norm = p->convertTo0to1 ((float) child.getProperty ("value"));
+                    if (std::abs (p->getValue() - norm) > 1.0e-7f)
+                        p->setValueNotifyingHost (norm);
+                }
+            }
+        }
 }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter()

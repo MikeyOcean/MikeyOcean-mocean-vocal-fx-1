@@ -24,8 +24,10 @@ Updated every phase.
 - **Latency only changes while the transport is stopped** (and on the first block after loading). If you change the swell length or the song tempo while playing, the current latency is kept and the swell is shortened to fit. Stop and start playback to apply the new length.
 - **"Phrases" decides what counts as a phrase start:** a word after at least 150–500 ms of quieter audio (−20 dB below that window's loudest moment). Very breathy or noisy gaps may not count as quiet. Use "Always" or Capture swells then.
 - **The swell peaks about 40 ms before the word.** That's the reverb's own build-up time. It keeps the swell from smearing over the first consonant. Use GAP to push it further ahead.
-- **Capture swells are built from the first word of the take.** Picking a different word comes in Phase 4. Swell files are exactly one LENGTH long plus a short fade, so drop them that length before the word.
+- **Capture swells are built from the first word of the take**, or from the first word after the purple marker if you click in the Capture waveform. Swell files are exactly one LENGTH long plus a short fade, so drop them that length before the word.
 - **Bypass keeps the latency** (the dry signal stays delayed) so tracks stay aligned.
 
 ## General
-- The UI is functional but not final (Phase 4). The waveform display, presets and full visual design come in Phase 4.
+- **Live display** shows the last 6 seconds. With long Swell latencies (over about 5 s), the input lane only shows the most recent part, because it is shifted to line up with the output.
+- **Presets** store every sound setting. The Capture TEMPO and the momentary STUTTER/LATCH buttons are left out on purpose.
+- **Loading a preset changes many parameters at once**, so DAWs recording automation will record them all. Load presets with automation write off.

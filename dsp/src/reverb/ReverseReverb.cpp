@@ -462,7 +462,8 @@ namespace ocean::dsp::reverb
 
     //==============================================================================
     ReverseReverb::OfflineSwell ReverseReverb::renderOfflineSwell (const float* left, const float* right, int64_t length,
-                                                                    double sampleRate, double bpm, const Params& p)
+                                                                    double sampleRate, double bpm, const Params& p,
+                                                                    int64_t searchFrom)
     {
         OfflineSwell out;
         if (length <= 0 || left == nullptr) return out;
@@ -473,9 +474,10 @@ namespace ocean::dsp::reverb
         for (int64_t n = 0; n < length; ++n) peak = std::max ({ peak, std::abs (left[n]), std::abs (right[n]) });
         if (peak < 1.0e-5f) return out;
         const float thr = std::max (peak * 0.1f, 1.0e-4f);
-        int64_t onset = 0;
+        int64_t onset = std::clamp<int64_t> (searchFrom, 0, length);
         while (onset < length && std::abs (left[onset]) < thr && std::abs (right[onset]) < thr) ++onset;
-        onset = std::max<int64_t> (0, onset - static_cast<int64_t> (0.005 * sampleRate));
+        if (onset >= length) return out;   // nothing after the marker
+        onset = std::max<int64_t> (std::max<int64_t> (0, searchFrom), onset - static_cast<int64_t> (0.005 * sampleRate));
         out.onsetSample = onset;
 
         // 2) Reverse the window that follows the onset, reverb it, reverse it back.

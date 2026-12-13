@@ -7,7 +7,7 @@ A free vocal-effects plugin by **Mikey Ocean**, with two modules in one plugin:
 
 Formats: **VST3** (macOS and Windows), **AU** (macOS, passes `auval`), **Standalone**. **AAX** and **CLAP** are optional build switches (see below).
 
-> **Status:** Phase 3 done. Module B (Reverse Reverb) is complete: an original 8-line FDN reverb, "Swell Into Note" (lookahead with host latency compensation, swells only into phrase starts by default), zero-latency "Reversed Tail", tempo-synced chop, and Capture swells you can drag into your DAW. Phase 2 recap: Module A (Stutter) is complete: tempo-synced repeats, 1/8 → 1/32 build-up rolls, manual, MIDI, auto and pattern triggers, per-repeat pitch, reverse, gate, swing, pan and filter, all with click-free slice crossfades. A **Capture** strip records a vocal take (your mic in the standalone app, or the track in your DAW), plays it back through the effects while you perform, and saves or drags the processed WAV into your DAW. See [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+> **Status:** Phase 4 done: final UI with the OCEAN logo, a live waveform display (input vs output, beat grid, stutter and swell markers), 13 factory presets plus your own presets (save, load, delete; factory presets also show up in your DAW's preset menu), click-to-pick the word for Capture swells, and full state recall. Phase 3 recap: Module B (Reverse Reverb) is complete: an original 8-line FDN reverb, "Swell Into Note" (lookahead with host latency compensation, swells only into phrase starts by default), zero-latency "Reversed Tail", tempo-synced chop, and Capture swells you can drag into your DAW. Phase 2 recap: Module A (Stutter) is complete: tempo-synced repeats, 1/8 → 1/32 build-up rolls, manual, MIDI, auto and pattern triggers, per-repeat pitch, reverse, gate, swing, pan and filter, all with click-free slice crossfades. A **Capture** strip records a vocal take (your mic in the standalone app, or the track in your DAW), plays it back through the effects while you perform, and saves or drags the processed WAV into your DAW. See [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 ## Repo layout
 | Path | What |
@@ -64,6 +64,12 @@ Listening and render harness (no DAW needed):
 ./build/tests/ocean_render_demo line1.wav line2.wav outdir [--no-beat]   # 48 kHz 16-bit mono inputs
 ```
 CI also runs [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on every platform, and `auval -strict -v aufx Mvf1 Mkoc` on macOS.
+
+## Presets
+- 13 factory presets: Init, Hook Roll 1/8 > 1/32, Ad-Lib 1/16 Ping-Pong, Trap Triplet Chop, Pitch-Up Riser, Tape-Stop Drop, Auto Phrase-End Echo, Pattern Bounce 16, Swell Into Hook 1/2, Ghost Swell (Zero Latency), Dreamy Backverb Wash, Chopped Swell 1/16, Stutter Into Swell. They are defined in `plugin/source/Presets.cpp`.
+- User presets are saved as `.mvfxpreset` files in:
+  - macOS: `~/Library/Application Support/Mikey Ocean/Mocean Vocal FX 1/Presets`
+  - Windows: `%APPDATA%\Mikey Ocean\Mocean Vocal FX 1\Presets`
 
 ## Plugin IDs (never change these after release)
 - Manufacturer code: `Mkoc` · Plugin code: `Mvf1`
