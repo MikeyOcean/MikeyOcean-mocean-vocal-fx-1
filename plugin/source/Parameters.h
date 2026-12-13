@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <ocean/dsp/stutter/StutterTypes.h>
+#include <ocean/dsp/reverb/ReverseReverb.h>
 
 /** Stable parameter IDs. Never rename an ID once released: sessions and automation depend on it. */
 namespace ParamIDs
@@ -12,6 +13,27 @@ namespace ParamIDs
     inline constexpr const char* aOn     = "aOn";
     inline constexpr const char* bOn     = "bOn";
     inline constexpr const char* capBpm  = "capBpm";
+    inline constexpr const char* routing = "routing";
+
+    // module B: reverse reverb
+    inline constexpr const char* bMode      = "bMode";
+    inline constexpr const char* bSwellOn   = "bSwellOn";
+    inline constexpr const char* bTimeMode  = "bTimeMode";
+    inline constexpr const char* bWindow    = "bWindow";
+    inline constexpr const char* bWindowMs  = "bWindowMs";
+    inline constexpr const char* bSize      = "bSize";
+    inline constexpr const char* bDecay     = "bDecay";
+    inline constexpr const char* bPreDelay  = "bPreDelay";
+    inline constexpr const char* bDamp      = "bDamp";
+    inline constexpr const char* bLowCut    = "bLowCut";
+    inline constexpr const char* bHighCut   = "bHighCut";
+    inline constexpr const char* bMix       = "bMix";
+    inline constexpr const char* bFeedback  = "bFeedback";
+    inline constexpr const char* bWidth     = "bWidth";
+    inline constexpr const char* bXfade     = "bXfade";
+    inline constexpr const char* bShape     = "bShape";
+    inline constexpr const char* bTrem      = "bTrem";
+    inline constexpr const char* bTremDepth = "bTremDepth";
 
     // module A: stutter
     inline constexpr const char* aTimeMode   = "aTimeMode";
@@ -76,4 +98,15 @@ private:
                        *panMode{}, *panAmt{}, *xfade{}, *hp{}, *lp{}, *mix{}, *duck{},
                        *trigMode{}, *thresh{}, *autoHold{}, *autoRel{}, *steps{}, *seed{};
     std::array<std::atomic<float>*, ocean::dsp::stutter::kMaxSteps> stepOn {}, stepProb {};
+};
+
+/** Cached raw parameter pointers for module B. */
+struct ReverseParamRefs
+{
+    void attach (juce::AudioProcessorValueTreeState&);
+    ocean::dsp::reverb::Params read() const noexcept;
+
+private:
+    std::atomic<float> *on{}, *mode{}, *swellOn{}, *timeMode{}, *window{}, *windowMs{}, *size{}, *decay{}, *preDelay{}, *damp{},
+                       *lowCut{}, *highCut{}, *mix{}, *feedback{}, *width{}, *xfade{}, *shape{}, *trem{}, *tremDepth{};
 };

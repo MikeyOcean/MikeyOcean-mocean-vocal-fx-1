@@ -20,19 +20,20 @@ public:
 private:
     void timerCallback() override;
     void updateButtons();
-    void saveAs (bool fx);
-    juce::File writeForDrag (bool fx);
+    enum class Kind { Fx, Dry, Swell };
+    void saveAs (Kind);
+    juce::File writeFile (Kind, const juce::File& dest);
     void showMessage (const juce::String& m, bool error = false);
 
     /** Drag this tile out of the plugin and drop it on a DAW track (writes the WAV first). */
     struct DragTile final : juce::Component, juce::SettableTooltipClient
     {
-        DragTile (CapturePanel& o, bool isFx);
+        DragTile (CapturePanel& o, Kind k);
         void paint (juce::Graphics&) override;
         void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
         CapturePanel& owner;
-        bool fx;
+        Kind kind;
         bool dragging = false;
     };
 
@@ -49,8 +50,8 @@ private:
 
     juce::TextButton recButton { "REC" }, stopButton { "STOP" }, playButton { "PLAY FX" }, clearButton { "CLEAR" };
     juce::ToggleButton loopButton { "LOOP" };
-    juce::TextButton saveFxButton { "SAVE FX..." }, saveDryButton { "SAVE DRY..." };
-    DragTile dragFx { *this, true }, dragDry { *this, false };
+    juce::TextButton saveFxButton { "SAVE FX..." }, saveDryButton { "SAVE DRY..." }, saveSwellButton { "SAVE SWELL..." };
+    DragTile dragFx { *this, Kind::Fx }, dragDry { *this, Kind::Dry }, dragSwell { *this, Kind::Swell };
     Waveform waveform { rec };
     juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
     juce::Label bpmLabel { {}, "TEMPO" };

@@ -19,6 +19,13 @@ Updated every phase.
 - **Drag to DAW** writes the WAV to `Music/Mocean Vocal FX 1` and drags that file. Most DAWs accept it (Ableton, FL Studio, Logic, Reaper, Studio One). If a DAW won't accept the drop (Pro Tools can be strict), use SAVE… and import the file.
 - **Stutter tempo while previewing:** the DAW's tempo is used if it reports one. Otherwise the TEMPO box (default 90 BPM) sets the beat grid, so the pattern and quantize still work in the standalone app.
 
+## Reverse Reverb (module B)
+- **Swell Into Note adds latency of about 2.25 × the swell length**: 1/4 note at 90 BPM = 1.5 s, 1/2 note = 3.0 s, 1 bar = 6.0 s. Your DAW compensates on playback, so everything stays in time. But it can't be used while recording through the plugin. Use **Reversed Tail** (zero latency) for that, or Capture.
+- **Latency only changes while the transport is stopped** (and on the first block after loading). If you change the swell length or the song tempo while playing, the current latency is kept and the swell is shortened to fit. Stop and start playback to apply the new length.
+- **"Phrases" decides what counts as a phrase start:** a word after at least 150–500 ms of quieter audio (−20 dB below that window's loudest moment). Very breathy or noisy gaps may not count as quiet. Use "Always" or Capture swells then.
+- **The swell peaks about 40 ms before the word.** That's the reverb's own build-up time. It keeps the swell from smearing over the first consonant. Use GAP to push it further ahead.
+- **Capture swells are built from the first word of the take.** Picking a different word comes in Phase 4. Swell files are exactly one LENGTH long plus a short fade, so drop them that length before the word.
+- **Bypass keeps the latency** (the dry signal stays delayed) so tracks stay aligned.
+
 ## General
-- Module B (Reverse Reverb) is not implemented yet (Phase 3).
 - The UI is functional but not final (Phase 4). The waveform display, presets and full visual design come in Phase 4.

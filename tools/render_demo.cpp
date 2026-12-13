@@ -3,6 +3,7 @@
 // Inputs: 48 kHz, 16-bit PCM mono WAVs. Writes one 16-bit stereo WAV per scenario with a simple beat underneath.
 
 #include "ocean/dsp/stutter/StutterProcessor.h"
+#include "ocean/dsp/reverb/ReverseReverb.h"
 
 #include <cmath>
 #include <cstdint>
@@ -96,11 +97,15 @@ namespace
         return b;
     }
 
+    namespace rv = ocean::dsp::reverb;
+
     struct Scenario
     {
         std::string name;
         std::function<void (Params&)> setup;
         std::vector<std::pair<double, double>> gates;   // [onBeat, offBeat)
+        std::function<void (rv::Params&)> reverse = nullptr;   // module B (nullptr = off)
+        bool offlineSwell = false;                              // Capture-style swell placed before each line
     };
 }
 
@@ -150,6 +155,21 @@ int main (int argc, char** argv)
           { p.trigger = TriggerMode::AutoPhraseEnd; p.rateIndex = 1; p.repeats = 4; p.decayDb = -3.0f;
             p.thresholdDb = -32.0f; p.autoHoldMs = 120.0f; p.quantizeIndex = 2; },
           {} },
+
+        // ---- Module B: reverse reverb ---------------------------------------------------------
+        { "09_swell_into_note_half", [] (Params& p) { p.mix = 0.0f; }, {},
+          [] (rv::Params& r) { r.windowIndex = 2; } },
+        { "10_swell_into_note_quarter_chopped_16th", [] (Params& p) { p.mix = 0.0f; }, {},
+          [] (rv::Params& r) { r.windowIndex = 1; r.tremIndex = 2; r.mix = 0.8f; } },
+        { "11_reversed_tail_zero_latency", [] (Params& p) { p.mix = 0.0f; }, {},
+          [] (rv::Params& r) { r.mode = rv::Mode::ReversedTail; r.windowIndex = 2; r.mix = 0.8f; } },
+        { "12_stutter_roll_into_reverse_swell", [] (Params& p)
+          { p.source = SliceSource::BeforeTrigger; p.rampOn = true; p.rampStart = 1; p.rampEnd = 3; p.rampLenIndex = 2; },
+          { { 1.5, 4.0 }, { 9.5, 12.0 } },
+          [] (rv::Params& r) { r.windowIndex = 1; r.mix = 0.5f; } },
+        { "13_capture_swell_before_each_line", [] (Params& p) { p.mix = 0.0f; }, {}, nullptr, true },
+        { "14_swell_always_reverse_wash", [] (Params& p) { p.mix = 0.0f; }, {},
+          [] (rv::Params& r) { r.windowIndex = 1; r.swellOn = rv::SwellOn::Always; r.mix = 0.5f; } },
     };
 
     for (const auto& sc : scenarios)
@@ -162,13 +182,25 @@ int main (int argc, char** argv)
         proc.setParams (p);
         proc.prepare (kSr);
 
-        std::vector<float> outL (total), outR (total);
+        rv::Params rp;
+        if (sc.reverse) sc.reverse (rp);
+        rv::ReverseReverb rr;
+        rr.setParams (rp);
+        rr.prepare (kSr);
+        const int lat = sc.reverse ? rv::ReverseReverb::latencyFor (rp, kSr, kBpm) : 0;
+
+        std::vector<float> outL (total + static_cast<size_t> (lat)), outR (total + static_cast<size_t> (lat));
         const int block = 256;
         std::vector<float> bl (block), br (block);
-        for (size_t pos = 0; pos < total; pos += block)
+        const size_t runLen = total + static_cast<size_t> (lat);   // run on through the latency, then shift back (PDC)
+        for (size_t pos = 0; pos < runLen; pos += block)
         {
-            const int n = static_cast<int> (std::min<size_t> (block, total - pos));
-            for (int i = 0; i < n; ++i) bl[static_cast<size_t> (i)] = br[static_cast<size_t> (i)] = vocal[pos + static_cast<size_t> (i)];
+            const int n = static_cast<int> (std::min<size_t> (block, runLen - pos));
+            for (int i = 0; i < n; ++i)
+            {
+                const size_t k = pos + static_cast<size_t> (i);
+                bl[static_cast<size_t> (i)] = br[static_cast<size_t> (i)] = k < total ? vocal[k] : 0.0f;
+            }
 
             TransportInfo t;
             t.bpm = kBpm; t.hasTempo = true; t.isPlaying = true; t.hasPpq = true;
@@ -180,14 +212,45 @@ int main (int argc, char** argv)
 
             float* ch[2] { bl.data(), br.data() };
             proc.process (ch, 2, n, t, gate);
+            if (sc.reverse) rr.process (ch, nullptr, 2, n, t);
             for (int i = 0; i < n; ++i)
             {
-                outL[pos + static_cast<size_t> (i)] = bl[static_cast<size_t> (i)] + beat[pos + static_cast<size_t> (i)];
-                outR[pos + static_cast<size_t> (i)] = br[static_cast<size_t> (i)] + beat[pos + static_cast<size_t> (i)];
+                outL[pos + static_cast<size_t> (i)] = bl[static_cast<size_t> (i)];
+                outR[pos + static_cast<size_t> (i)] = br[static_cast<size_t> (i)];
             }
         }
 
-        writeWavStereo16 (outDir + "/" + sc.name + ".wav", outL, outR);
+        // Latency compensation (what the DAW does), then the beat underneath
+        std::vector<float> finL (total), finR (total);
+        for (size_t k = 0; k < total; ++k)
+        {
+            finL[k] = outL[k + static_cast<size_t> (lat)] + beat[k];
+            finR[k] = outR[k + static_cast<size_t> (lat)] + beat[k];
+        }
+
+        // Capture-style: render a swell from each line and drop it one window before the line
+        if (sc.offlineSwell)
+        {
+            rv::Params sp;
+            sp.windowIndex = 2;
+            for (double lineBeat : { 0.0, 4.0, 8.0, 12.0 })
+            {
+                const auto& line = (static_cast<int> (lineBeat) / 4) % 2 == 0 ? l1 : l2;
+                auto sw = rv::ReverseReverb::renderOfflineSwell (line.data(), line.data(), static_cast<int64_t> (line.size()), kSr, kBpm, sp);
+                if (sw.left.empty()) continue;
+                const double wordAt = lineBeat * kBeat + static_cast<double> (sw.onsetSample);
+                const auto startAt = static_cast<int64_t> (wordAt) - sw.swellSamples;
+                for (size_t i = 0; i < sw.left.size(); ++i)
+                {
+                    const int64_t k = startAt + static_cast<int64_t> (i);
+                    if (k < 0 || k >= static_cast<int64_t> (total)) continue;
+                    finL[static_cast<size_t> (k)] += 0.8f * sw.left[i];
+                    finR[static_cast<size_t> (k)] += 0.8f * sw.right[i];
+                }
+            }
+        }
+
+        writeWavStereo16 (outDir + "/" + sc.name + ".wav", finL, finR);
         std::printf ("wrote %s\n", sc.name.c_str());
     }
     return 0;

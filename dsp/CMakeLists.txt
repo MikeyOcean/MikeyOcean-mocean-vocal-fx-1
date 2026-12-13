@@ -2,6 +2,8 @@ add_library(ocean_dsp STATIC
     src/Version.cpp
     src/stutter/StutterProcessor.cpp
     src/capture/TakeRecorder.cpp
+    src/reverb/FdnReverb.cpp
+    src/reverb/ReverseReverb.cpp
 )
 add_library(ocean::dsp ALIAS ocean_dsp)
 

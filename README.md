@@ -7,7 +7,7 @@ A free vocal-effects plugin by **Mikey Ocean**, with two modules in one plugin:
 
 Formats: **VST3** (macOS and Windows), **AU** (macOS, passes `auval`), **Standalone**. **AAX** and **CLAP** are optional build switches (see below).
 
-> **Status:** Phase 2 done. Module A (Stutter) is complete: tempo-synced repeats, 1/8 → 1/32 build-up rolls, manual, MIDI, auto and pattern triggers, per-repeat pitch, reverse, gate, swing, pan and filter, all with click-free slice crossfades. A **Capture** strip records a vocal take (your mic in the standalone app, or the track in your DAW), plays it back through the effects while you perform, and saves or drags the processed WAV into your DAW. Module B (Reverse Reverb) arrives in Phase 3. See [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+> **Status:** Phase 3 done. Module B (Reverse Reverb) is complete: an original 8-line FDN reverb, "Swell Into Note" (lookahead with host latency compensation, swells only into phrase starts by default), zero-latency "Reversed Tail", tempo-synced chop, and Capture swells you can drag into your DAW. Phase 2 recap: Module A (Stutter) is complete: tempo-synced repeats, 1/8 → 1/32 build-up rolls, manual, MIDI, auto and pattern triggers, per-repeat pitch, reverse, gate, swing, pan and filter, all with click-free slice crossfades. A **Capture** strip records a vocal take (your mic in the standalone app, or the track in your DAW), plays it back through the effects while you perform, and saves or drags the processed WAV into your DAW. See [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 ## Repo layout
 | Path | What |

@@ -8,7 +8,9 @@ FetchContent_MakeAvailable(Catch2)
 add_executable(ocean_dsp_tests
     TempoMathTests.cpp
     StutterTests.cpp
-    TakeRecorderTests.cpp)
+    TakeRecorderTests.cpp
+    ReverbTests.cpp
+    ReverseReverbTests.cpp)
 
 target_link_libraries(ocean_dsp_tests PRIVATE ocean::dsp Catch2::Catch2WithMain)
 

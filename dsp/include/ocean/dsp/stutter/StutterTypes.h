@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include "../TempoMath.h"
+#include "../core/Transport.h"
 
 namespace ocean::dsp::stutter
 {
@@ -87,14 +88,7 @@ namespace ocean::dsp::stutter
         uint32_t seed = 1;
     };
 
-    struct TransportInfo
-    {
-        double bpm       = 120.0;
-        bool   hasTempo  = false;
-        bool   isPlaying = false;
-        bool   hasPpq    = false;
-        double ppq       = 0.0;    // position at the first sample of the block
-    };
+    using TransportInfo = ocean::dsp::TransportInfo;
 
     struct GateEvent
     {

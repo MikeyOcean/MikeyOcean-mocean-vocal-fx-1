@@ -21,9 +21,16 @@ int main()
     auto* proc = dynamic_cast<MoceanVocalFXProcessor*> (base.get());
     if (proc == nullptr) return fail ("processor type");
 
+    // Reverse reverb in Swell mode, but silent (mix 0) so the print can be compared exactly with the take.
+    proc->apvts.getParameter (ParamIDs::bMix)->setValueNotifyingHost (0.0f);
+
     proc->setPlayConfigDetails (2, 2, sr, block);
     proc->prepareToPlay (sr, block);
     auto& rec = proc->getRecorder();
+
+    // Latency: Swell mode, 1/2 note window at the default 120 BPM -> 2 x 48000 + 12000
+    std::printf ("reported latency: %d samples\n", proc->getLatencySamples());
+    if (proc->getLatencySamples() != 108000) return fail ("latency should be 108000 samples");
 
     AudioBuffer<float> buf (2, block);
     MidiBuffer midi;
@@ -57,7 +64,7 @@ int main()
     hold->setValueNotifyingHost (1.0f);
     runBlocks (40, false);
     hold->setValueNotifyingHost (0.0f);
-    runBlocks (40, false);   // runs past the end -> idle
+    runBlocks (40 + 108000 / block + 2, false);   // runs past the end + the latency tail -> idle
     if (rec.state() != ocean::dsp::capture::TakeRecorder::State::Idle) return fail ("should be idle after playback");
     if (rec.printLength() != 48000) { std::printf ("print length %lld\n", (long long) rec.printLength()); return fail ("print length"); }
 
@@ -91,6 +98,20 @@ int main()
     if (proc->exportTake (false, dir.getChildFile ("x.wav")).wasOk()) return fail ("export must fail while recording");
 
     proc->releaseResources();
-    std::printf ("PASS: capture record / play-through-FX / export\n");
+    // 5) reverse swell export from the take
+    rec.requestStop();
+    runBlocks (1, false);
+    {
+        const auto f = dir.getChildFile ("swell.wav");
+        String info;
+        const auto r = proc->exportSwell (f, info);
+        if (r.failed()) { std::printf ("%s\n", r.getErrorMessage().toRawUTF8()); return fail ("swell export"); }
+        WavAudioFormat wav;
+        std::unique_ptr<AudioFormatReader> reader (wav.createReaderFor (f.createInputStream().release(), true));
+        if (reader == nullptr || reader->lengthInSamples < 48000) return fail ("swell wav");
+        std::printf ("exported swell: %lld samples. %s\n", (long long) reader->lengthInSamples, info.toRawUTF8());
+    }
+
+    std::printf ("PASS: latency, capture record / play-through-FX (latency-aligned) / export dry, FX and swell\n");
     return 0;
 }

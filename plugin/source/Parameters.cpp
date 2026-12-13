@@ -20,6 +20,11 @@ namespace
     const StringArray kPanModes  { "Off", "Ping-Pong", "Spread", "Sweep" };
     const StringArray kTriggers  { "Manual", "Auto: Phrase End", "Auto: Transient", "Pattern" };
     const StringArray kSteps     { "8", "16" };
+    const StringArray kRouting   { "A into B", "Parallel" };
+    const StringArray kBModes    { "Swell Into Note", "Reversed Tail" };
+    const StringArray kSwellOn   { "Phrases", "Always" };
+    const StringArray kBWindows  { "1/8", "1/4", "1/2", "1 Bar" };
+    const StringArray kTrem      { "Off", "1/8", "1/16", "1/32" };
 
     ParameterID pid (const String& id) { return { id, kParamVersion }; }
 
@@ -80,6 +85,45 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<AudioParameterBool> (pid (ParamIDs::bOn), "Reverse Reverb On", true));
     layout.add (std::make_unique<AudioParameterFloat> (pid (ParamIDs::capBpm), "Capture Tempo",
                                                        NormalisableRange<float> (40.0f, 220.0f, 0.1f), 90.0f, unit ("BPM")));
+
+    layout.add (std::make_unique<AudioParameterChoice> (pid (ParamIDs::routing), "Routing", kRouting, 0));
+
+    // ---- module B: reverse reverb -------------------------------------------------------
+    {
+        auto b = std::make_unique<AudioProcessorParameterGroup> ("reverse", "Reverse Reverb", " | ");
+        addChoice (*b, ParamIDs::bMode, "Reverse Mode", kBModes, 0);
+        addChoice (*b, ParamIDs::bSwellOn, "Reverse Swell On", kSwellOn, 0);
+        addChoice (*b, ParamIDs::bTimeMode, "Reverse Time Mode", kTimeModes, 0);
+        addChoice (*b, ParamIDs::bWindow, "Reverse Length", kBWindows, 2);
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bWindowMs), "Reverse Length (ms)",
+                                                            skewed (50.0f, 4000.0f, 800.0f, 1.0f), 1000.0f, unit ("ms", 0)));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bSize), "Reverse Size",
+                                                            NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.65f, percent()));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bDecay), "Reverse Decay",
+                                                            skewed (0.3f, 12.0f, 3.0f, 0.01f), 3.0f, unit ("s", 2)));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bPreDelay), "Reverse Gap / Pre-delay",
+                                                            skewed (0.0f, 250.0f, 60.0f, 0.1f), 0.0f, unit ("ms", 0)));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bDamp), "Reverse Damping",
+                                                            skewed (1000.0f, 20000.0f, 6000.0f, 1.0f), 7000.0f, hertz()));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bLowCut), "Reverse Low Cut",
+                                                            skewed (20.0f, 1000.0f, 200.0f, 1.0f), 150.0f, hertz()));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bHighCut), "Reverse High Cut",
+                                                            skewed (2000.0f, 20000.0f, 8000.0f, 1.0f), 12000.0f, hertz()));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bMix), "Reverse Mix",
+                                                            NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.6f, percent()));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bFeedback), "Reverse Feedback",
+                                                            NormalisableRange<float> (0.0f, 0.9f, 0.01f), 0.0f, percent()));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bWidth), "Reverse Width",
+                                                            NormalisableRange<float> (0.0f, 1.5f, 0.01f), 1.0f, percent()));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bXfade), "Reverse Crossfade",
+                                                            skewed (1.0f, 200.0f, 30.0f, 0.1f), 25.0f, unit ("ms", 0)));
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bShape), "Reverse Swell Shape",
+                                                            NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.0f, percent()));
+        addChoice (*b, ParamIDs::bTrem, "Reverse Chop", kTrem, 0);
+        b->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::bTremDepth), "Reverse Chop Depth",
+                                                            NormalisableRange<float> (0.0f, 1.0f, 0.01f), 1.0f, percent()));
+        layout.add (std::move (b));
+    }
 
     // ---- module A: stutter --------------------------------------------------------------
     auto a = std::make_unique<AudioProcessorParameterGroup> ("stutter", "Stutter", " | ");
@@ -224,5 +268,44 @@ st::Params StutterParamRefs::read() const noexcept
         p.stepOn[i]   = on (stepOn[i]);
         p.stepProb[i] = stepProb[i]->load();
     }
+    return p;
+}
+
+//==============================================================================
+void ReverseParamRefs::attach (AudioProcessorValueTreeState& s)
+{
+    auto get = [&s] (const char* id) { auto* p = s.getRawParameterValue (id); jassert (p != nullptr); return p; };
+    on = get (ParamIDs::bOn);             mode = get (ParamIDs::bMode);          swellOn = get (ParamIDs::bSwellOn);          timeMode = get (ParamIDs::bTimeMode);
+    window = get (ParamIDs::bWindow);     windowMs = get (ParamIDs::bWindowMs);  size = get (ParamIDs::bSize);
+    decay = get (ParamIDs::bDecay);       preDelay = get (ParamIDs::bPreDelay);  damp = get (ParamIDs::bDamp);
+    lowCut = get (ParamIDs::bLowCut);     highCut = get (ParamIDs::bHighCut);    mix = get (ParamIDs::bMix);
+    feedback = get (ParamIDs::bFeedback); width = get (ParamIDs::bWidth);        xfade = get (ParamIDs::bXfade);
+    shape = get (ParamIDs::bShape);       trem = get (ParamIDs::bTrem);          tremDepth = get (ParamIDs::bTremDepth);
+}
+
+ocean::dsp::reverb::Params ReverseParamRefs::read() const noexcept
+{
+    namespace rv = ocean::dsp::reverb;
+    auto idx = [] (const std::atomic<float>* p) { return roundToInt (p->load()); };
+    rv::Params p;
+    p.enabled     = on->load() > 0.5f;
+    p.mode        = idx (mode) == 0 ? rv::Mode::SwellIntoNote : rv::Mode::ReversedTail;
+    p.swellOn     = idx (swellOn) == 0 ? rv::SwellOn::Phrases : rv::SwellOn::Always;
+    p.timeMode    = idx (timeMode) == 0 ? rv::TimeMode::Sync : rv::TimeMode::Free;
+    p.windowIndex = idx (window);
+    p.windowMs    = windowMs->load();
+    p.size        = size->load();
+    p.decaySec    = decay->load();
+    p.preDelayMs  = preDelay->load();
+    p.dampHz      = damp->load();
+    p.lowCutHz    = lowCut->load();
+    p.highCutHz   = highCut->load();
+    p.mix         = mix->load();
+    p.feedback    = feedback->load();
+    p.width       = width->load();
+    p.xfadeMs     = xfade->load();
+    p.shape       = shape->load();
+    p.tremIndex   = idx (trem);
+    p.tremDepth   = tremDepth->load();
     return p;
 }

@@ -3,9 +3,10 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <ocean/dsp/stutter/StutterProcessor.h>
 #include <ocean/dsp/capture/TakeRecorder.h>
+#include <ocean/dsp/reverb/ReverseReverb.h>
 #include "Parameters.h"
 
-class MoceanVocalFXProcessor final : public juce::AudioProcessor
+class MoceanVocalFXProcessor final : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
     MoceanVocalFXProcessor();
@@ -27,7 +28,7 @@ public:
     bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return 12.0; }   // reverb decay + swell window
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -48,6 +49,10 @@ public:
         std::atomic<float>  inputLevel { 0.0f };
         std::atomic<bool>   hostPlaying { false };
         std::atomic<double> bpm { 120.0 };
+        std::atomic<bool>   hostHasTempo { false };
+        std::atomic<float>  swellLevel { 0.0f };
+        std::atomic<int>    latencySamples { 0 };
+        std::atomic<bool>   prepared { false };
     } uiStatus;
 
     /** Capture recorder (record a take, play it through the FX, print the result). */
@@ -56,6 +61,12 @@ public:
 
     /** Writes the take (dry) or the printed FX pass to a 24-bit WAV. Message thread only; fails while recording/playing. */
     juce::Result exportTake (bool fx, const juce::File& destination);
+    /** Renders a reverse swell for the first word of the take (current module B settings) and writes it.
+        `info` gets a one-line placement hint. Message thread only. */
+    juce::Result exportSwell (const juce::File& destination, juce::String& info);
+    /** Tempo used for Capture renders: the host's if it reports one, otherwise the Capture Tempo. */
+    double captureTempo() const;
+
     /** Default export folder: ~/Music/Mocean Vocal FX 1 */
     static juce::File getExportFolder();
 
@@ -66,6 +77,12 @@ private:
     std::atomic<float>* outGainParam = nullptr;
     std::atomic<float>* aOnParam     = nullptr;
     std::atomic<float>* capBpmParam  = nullptr;
+    std::atomic<float>* routingParam = nullptr;
+    ReverseParamRefs reverseRefs;
+    ocean::dsp::reverb::ReverseReverb reverse;
+    std::atomic<int> reportedLatency { 0 }, pendingLatency { -1 };
+    void handleAsyncUpdate() override;
+    void checkLatency() noexcept;
     ocean::dsp::capture::TakeRecorder recorder;
 
     StutterParamRefs stutterRefs;

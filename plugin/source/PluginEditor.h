@@ -81,6 +81,8 @@ private:
         void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                                float start, float end, juce::Slider&) override;
         void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
+        juce::Font getComboBoxFont (juce::ComboBox&) override;
+        void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
         void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
     };
 
@@ -113,7 +115,10 @@ private:
 
     juce::Rectangle<float> sectionA, sectionB, statusArea;
     juce::String statusText;
-    std::vector<std::pair<juce::String, juce::Rectangle<float>>> headings;
+    std::vector<std::pair<juce::String, juce::Rectangle<float>>> headings, headingsB;
+    juce::Rectangle<float> latencyArea;
+    juce::String latencyText;
+    float swellLevel = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MoceanVocalFXEditor)
 };

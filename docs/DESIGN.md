@@ -224,3 +224,13 @@ JUCE 8+ ships the AAX SDK, so the code side is just a CMake switch. Your side:
 - **Workflow:** both. LIVE insert modes and the CAPTURE → Preview → Drag-to-DAW mode, sharing one DSP core.
 - **Name:** Mocean Vocal FX 1, by Mikey Ocean.
 - **Distribution:** free release. The JUCE Starter tier covers this. Apple Developer ID signing and notarisation are still strongly recommended, because unsigned free downloads get blocked by macOS Gatekeeper. Free AAX still needs Avid developer access and PACE signing to load in retail Pro Tools.
+
+
+---
+
+## 12. Phase 3 implementation notes (2026-12-13)
+- **Latency** is `2·W + ⌈W/4⌉`: W to collect the window, W/4 to render its swell (spread over time at a fixed rate, no CPU spikes), and W for the swell itself. That's slightly more than the `2·W + one block` estimated in §4.2, because the render is amortised instead of done in one block.
+- **Swell on: Phrases (default) / Always.** The live mode renders a swell only when a window's first word follows a 150–500 ms quiet stretch, and peaks it on that word rather than on the window edge. "Always" gives a continuous reverse wash.
+- **Reversed Tail** applies a built-in rising envelope per window, so each reversed window always swells into the next grid line.
+- **Capture swell:** `renderOfflineSwell()` finds the first word of the take, builds the swell with full lookahead, and writes a file exactly one window long (+ fade) that peaks where the word starts.
+- **Measured:** Swell Into Note ≈ 1.6 % and Reversed Tail ≈ 1.0 % of one core at 48 kHz. The worst 512-sample block used under 25 % of its time budget. FDN RT60 is within ±20 % of the setting.

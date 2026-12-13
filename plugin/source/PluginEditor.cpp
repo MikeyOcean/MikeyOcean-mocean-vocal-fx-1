@@ -5,6 +5,13 @@ using namespace juce;
 
 namespace
 {
+    ocean::dsp::reverb::Params ReverseParamRefsView (AudioProcessorValueTreeState& s)
+    {
+        ReverseParamRefs refs;
+        refs.attach (s);
+        return refs.read();
+    }
+
     const StringArray kRateNames { "1/4", "1/8", "1/16", "1/32", "1/64" };
 
     void setParamGesture (RangedAudioParameter& p, float normalised)
@@ -81,6 +88,17 @@ void MoceanVocalFXEditor::LookAndFeel::drawComboBox (Graphics& g, int w, int h, 
     arrow.addTriangle (ax - 4.0f, ay - 2.0f, ax + 4.0f, ay - 2.0f, ax, ay + 3.0f);
     g.setColour (Theme::accent);
     g.fillPath (arrow);
+}
+
+Font MoceanVocalFXEditor::LookAndFeel::getComboBoxFont (ComboBox& box)
+{
+    return Font (FontOptions (jlimit (10.0f, 14.0f, (float) box.getHeight() * 0.52f)));
+}
+
+void MoceanVocalFXEditor::LookAndFeel::positionComboBoxText (ComboBox& box, Label& label)
+{
+    label.setBounds (4, 1, box.getWidth() - 20, box.getHeight() - 2);
+    label.setFont (getComboBoxFont (box));
 }
 
 void MoceanVocalFXEditor::LookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool highlighted, bool)
@@ -253,6 +271,35 @@ MoceanVocalFXEditor::MoceanVocalFXEditor (MoceanVocalFXProcessor& p)
     addKnob (ParamIDs::outGain, "OUTPUT", "Final output gain");
     addToggle (ParamIDs::aOn, "A  STUTTER", "Turn the Stutter module (A) on or off (click-free)");
     addToggle (ParamIDs::bOn, "B  REVERSE REVERB", "Turn the Reverse Reverb module (B) on or off");
+
+    // Reverse reverb (module B)
+    addCombo (ParamIDs::bMode, "MODE", "Swell Into Note: the swell rises into each word and peaks right as it starts "
+                                       "(adds latency your DAW compensates on playback; not for live recording). "
+                                       "Reversed Tail: zero latency; the reverb of what you just sang plays backwards, "
+                                       "swelling into the next grid line.");
+    addCombo (ParamIDs::bWindow, "LENGTH", "How long each swell is (synced to tempo). Longer = slower build. "
+                                           "In Swell Into Note mode the latency is about 2.25 x this length.");
+    addCombo (ParamIDs::bSwellOn, "SWELL ON", "Swell Into Note mode. Phrases: a swell only leads into a phrase that starts "
+                                              "after a quieter stretch, peaking on its first word (the classic sound). "
+                                              "Always: a swell before every window, a continuous reverse wash.");
+    addCombo (ParamIDs::bTimeMode, "TIME", "Sync: length follows the host tempo. Free: length in milliseconds.");
+    addKnob (ParamIDs::bWindowMs, "FREE LEN", "Swell length in Free mode (ms)");
+    addKnob (ParamIDs::bSize, "SIZE", "Size of the reverb space");
+    addKnob (ParamIDs::bDecay, "DECAY", "Reverb decay time (seconds). Longer decay = longer, smoother swell.");
+    addKnob (ParamIDs::bPreDelay, "GAP", "Swell Into Note / Capture: a short gap between the swell's peak and the word. "
+                                         "Reversed Tail: the reverb's pre-delay.");
+    addKnob (ParamIDs::bDamp, "DAMPING", "Darkens the reverb tail inside the reverb (lower = darker)");
+    addKnob (ParamIDs::bLowCut, "LOW CUT", "Removes low end from the swell so it doesn't muddy the vocal");
+    addKnob (ParamIDs::bHighCut, "HIGH CUT", "Removes harsh highs from the swell");
+    addKnob (ParamIDs::bMix, "MIX", "Level of the reverse swell (the dry vocal stays at full level)");
+    addKnob (ParamIDs::bShape, "SHAPE", "0 = natural swell. Higher = stays quiet longer, then rushes into the word.");
+    addKnob (ParamIDs::bXfade, "X-FADE", "Fade length at the edges of each swell (ms)");
+    addKnob (ParamIDs::bFeedback, "FEEDBACK", "Feeds the swell back into the reverb for longer, layered washes");
+    addKnob (ParamIDs::bWidth, "WIDTH", "Stereo width of the swell (0 = mono, 100% = natural, 150% = extra wide)");
+    addCombo (ParamIDs::bTrem, "CHOP", "Chops the swell in time (1/8, 1/16, 1/32), the gated reverse-swell sound");
+    addKnob (ParamIDs::bTremDepth, "CHOP AMT", "How deep the chop is");
+    addCombo (ParamIDs::routing, "ROUTING", "A into B: the swell is built from the stutter output "
+                                            "(a roll can swell). Parallel: both effects take the dry vocal.");
 
     // Stutter: trigger + timing
     addToggle (ParamIDs::aLatch, "LATCH", "Latch: keeps the stutter running until you switch it off. Automatable.");
@@ -449,7 +496,8 @@ void MoceanVocalFXEditor::paint (Graphics& g)
     // Section dividers / sub-headings in A
     g.setColour (Theme::textDim);
     g.setFont (FontOptions (10.5f * s, Font::bold));
-    for (auto& h : headings)
+    for (auto* list : { &headings, &headingsB })
+    for (auto& h : *list)
     {
         g.setColour (Theme::accent.withAlpha (0.8f));
         g.drawText (h.first, h.second, Justification::centredLeft);
@@ -462,8 +510,13 @@ void MoceanVocalFXEditor::paint (Graphics& g)
     g.drawText (statusText, statusArea, Justification::centredRight);
 
     g.setColour (Theme::textDim);
-    g.setFont (FontOptions (13.0f * s));
-    g.drawText ("Reverse reverb arrives in Phase 3", sectionB, Justification::centred);
+    g.setFont (FontOptions (11.0f * s, Font::bold));
+    g.drawText (latencyText, latencyArea, Justification::centredRight);
+    if (swellLevel > 0.002f)
+    {
+        g.setColour (Theme::accent.withAlpha (jlimit (0.15f, 1.0f, swellLevel * 4.0f)));
+        g.fillEllipse (latencyArea.withWidth (latencyArea.getHeight()).reduced (5.0f * s));
+    }
 }
 
 void MoceanVocalFXEditor::resized()
@@ -486,9 +539,39 @@ void MoceanVocalFXEditor::resized()
     area.removeFromLeft (12 * s);
     sectionB = area;
 
-    // Section B header
-    if (auto* c = find (ParamIDs::bOn))
-        c->control->setBounds (sectionB.reduced (12 * s).removeFromTop (28 * s).withWidth (190 * s).toNearestInt());
+    // Section B
+    {
+        auto b = sectionB.reduced (12 * s, 10 * s);
+        if (auto* c = find (ParamIDs::bOn))
+            c->control->setBounds (b.removeFromTop (28 * s).removeFromLeft (190 * s).toNearestInt());
+        latencyArea = b.removeFromTop (16 * s);
+        auto headingB = [&] (const String& t)
+        {
+            headings.push_back ({ t, b.removeFromTop (16 * s) });
+            b.removeFromTop (2 * s);
+        };
+        headingsB.clear();
+        const auto before = headings.size();
+        headingB ("SWELL");
+        {
+            auto row = b.removeFromTop (46 * s);
+            layoutRow (row.removeFromLeft (row.getWidth() * 0.46f), { ParamIDs::bMode }, s);
+            layoutRow (row.removeFromLeft (row.getWidth() * 0.55f), { ParamIDs::bSwellOn }, s);
+            layoutRow (row, { ParamIDs::bWindow }, s);
+        }
+        b.removeFromTop (4 * s);
+        layoutRow (b.removeFromTop (80 * s), { ParamIDs::bMix, ParamIDs::bShape, ParamIDs::bTimeMode, ParamIDs::bWindowMs }, s);
+        b.removeFromTop (12 * s);
+        headingB ("SPACE");
+        layoutRow (b.removeFromTop (80 * s), { ParamIDs::bSize, ParamIDs::bDecay, ParamIDs::bPreDelay, ParamIDs::bDamp }, s);
+        b.removeFromTop (10 * s);
+        layoutRow (b.removeFromTop (80 * s), { ParamIDs::bLowCut, ParamIDs::bHighCut, ParamIDs::bWidth, ParamIDs::bXfade }, s);
+        b.removeFromTop (12 * s);
+        headingB ("MOTION & ROUTING");
+        layoutRow (b.removeFromTop (80 * s), { ParamIDs::bFeedback, ParamIDs::bTrem, ParamIDs::bTremDepth, ParamIDs::routing }, s);
+        for (auto i = before; i < headings.size(); ++i) headingsB.push_back (headings[i]);
+        headings.resize (before);
+    }
 
     // Section A
     auto a = sectionA.reduced (12 * s, 10 * s);
@@ -570,6 +653,30 @@ void MoceanVocalFXEditor::timerCallback()
     {
         statusText = t;
         repaint (statusArea.toNearestInt().expanded (2));
+    }
+
+    // Module B status
+    {
+        const bool running = processor.uiStatus.prepared.load();
+        const double sr = running ? processor.getSampleRate() : 48000.0;
+        // Before audio starts (no prepareToPlay yet), show what the current settings will need.
+        const int lat = running ? processor.uiStatus.latencySamples.load()
+                                : ocean::dsp::reverb::ReverseReverb::latencyFor (ReverseParamRefsView (processor.apvts), sr,
+                                                                                 processor.captureTempo());
+        String lt = lat > 0 ? "LATENCY " + String (lat / sr, 2) + " s  (DAW compensates)" : "ZERO LATENCY";
+        const float lvl = processor.uiStatus.swellLevel.load();
+        if (lt != latencyText || std::abs (lvl - swellLevel) > 0.01f)
+        {
+            latencyText = lt;
+            swellLevel = lvl;
+            repaint (latencyArea.toNearestInt().expanded (2));
+        }
+        if (auto* c = find (ParamIDs::bWindowMs))
+            c->control->setEnabled (processor.apvts.getRawParameterValue (ParamIDs::bTimeMode)->load() > 0.5f);
+        if (auto* c = find (ParamIDs::bSwellOn))
+            c->control->setEnabled (processor.apvts.getRawParameterValue (ParamIDs::bMode)->load() < 0.5f);
+        if (auto* c = find (ParamIDs::bTremDepth))
+            c->control->setEnabled (processor.apvts.getRawParameterValue (ParamIDs::bTrem)->load() > 0.5f);
     }
 
     // Free-time knob only matters in Free mode

@@ -105,3 +105,37 @@ TEST_CASE ("take recorder: idle passes live input through untouched")
     auto a = runChunk (r, 50, 7.0f);
     for (int i = 0; i < 50; ++i) REQUIRE (a[static_cast<size_t> (i)] == 7.0f + static_cast<float> (i));
 }
+
+TEST_CASE ("take recorder: print is shifted back by the FX latency so it lines up with the take")
+{
+    TakeRecorder r;
+    r.prepare (1000.0, 1.0);
+    r.setLoop (false);
+    r.requestRecord();
+    runChunk (r, 50, 1.0f);                // take = 1..50
+    r.requestStop();
+    runChunk (r, 1, 0.0f);
+
+    // "Effect" = pure 10-sample delay (like a plugin with latency 10)
+    std::vector<float> delayLine (10, 0.0f);
+    r.setPrintLatency (10);
+    r.requestPlay();
+    for (int chunk = 0; chunk < 4; ++chunk)
+    {
+        std::vector<float> l (20), rr (20);
+        float* ch[2] { l.data(), rr.data() };
+        r.processInput (ch, 2, 20);
+        for (size_t i = 0; i < 20; ++i)
+        {
+            delayLine.push_back (l[i]);
+            l[i] = rr[i] = delayLine.front();
+            delayLine.erase (delayLine.begin());
+        }
+        const float* cch[2] { l.data(), rr.data() };
+        r.processOutput (cch, 2, 20);
+    }
+    REQUIRE (r.printLength() == 50);
+    for (int i = 0; i < 50; ++i)
+        REQUIRE (r.print (0)[static_cast<size_t> (i)] == 1.0f + static_cast<float> (i));
+    REQUIRE (r.state() == TakeRecorder::State::Idle);
+}

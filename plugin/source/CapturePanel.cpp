@@ -13,9 +13,11 @@ namespace
         return String (m) + ":" + String (secs - m * 60.0, 1).paddedLeft ('0', 4);
     }
 
-    String timestampedName (bool fx)
+    String suffixFor (int kind) { return kind == 0 ? " FX" : (kind == 1 ? " Dry" : " Swell"); }
+
+    String timestampedName (int kind)
     {
-        return "Mocean Take " + Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S") + (fx ? " FX" : " Dry") + ".wav";
+        return "Mocean Take " + Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S") + suffixFor (kind) + ".wav";
     }
 
     void styleButton (TextButton& b, Colour c)
@@ -28,17 +30,20 @@ namespace
 }
 
 //==============================================================================
-CapturePanel::DragTile::DragTile (CapturePanel& o, bool isFx) : owner (o), fx (isFx)
+CapturePanel::DragTile::DragTile (CapturePanel& o, Kind k) : owner (o), kind (k)
 {
-    setTooltip (fx ? "Drag this onto a track in your DAW to drop in the processed take (with the effects you played)."
-                   : "Drag this onto a track in your DAW to drop in the raw recorded take.");
+    setTooltip (kind == Kind::Fx  ? "Drag this onto a track in your DAW to drop in the processed take (with the effects you played)."
+              : kind == Kind::Dry ? "Drag this onto a track in your DAW to drop in the raw recorded take."
+                                  : "Drag a reverse-reverb swell built from the first word of your take (current Reverse Reverb "
+                                    "settings). It is exactly one swell LENGTH long and peaks where the word starts: drop it "
+                                    "that length before the word (e.g. 1/2 note) on its own track.");
     setMouseCursor (MouseCursor::DraggingHandCursor);
 }
 
 void CapturePanel::DragTile::paint (Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (1.0f);
-    const auto c = fx ? Theme::accent2 : Theme::accent;
+    const auto c = kind == Kind::Fx ? Theme::accent2 : (kind == Kind::Dry ? Theme::accent : Colour (0xff8f7bff));
     g.setColour (c.withAlpha (isMouseOver() ? 0.30f : 0.16f));
     g.fillRoundedRectangle (r, 6.0f);
     g.setColour (c);
@@ -51,14 +56,15 @@ void CapturePanel::DragTile::paint (Graphics& g)
     }
     g.setColour (Theme::text);
     g.setFont (FontOptions (jmin (13.0f, r.getHeight() * 0.32f), Font::bold));
-    g.drawText (fx ? "DRAG FX  >  DAW" : "DRAG DRY  >  DAW", r, Justification::centred);
+    g.drawText (kind == Kind::Fx ? "DRAG FX" : (kind == Kind::Dry ? "DRAG DRY" : "DRAG SWELL"), r, Justification::centred);
 }
 
 void CapturePanel::DragTile::mouseDrag (const MouseEvent& e)
 {
     if (dragging || e.getDistanceFromDragStart() < 6) return;
     dragging = true;
-    const auto file = owner.writeForDrag (fx);
+    const auto file = owner.writeFile (kind, MoceanVocalFXProcessor::getExportFolder()
+                                               .getChildFile (timestampedName ((int) kind)));
     if (file.existsAsFile())
         DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, this);
 }
@@ -145,6 +151,7 @@ CapturePanel::CapturePanel (MoceanVocalFXProcessor& p) : processor (p), rec (p.g
     styleButton (clearButton, Theme::text);
     styleButton (saveFxButton, Theme::accent2);
     styleButton (saveDryButton, Theme::accent);
+    styleButton (saveSwellButton, Colour (0xff8f7bff));
     recButton.setColour (TextButton::textColourOffId, Colour (0xffff6b6b));
     recButton.setClickingTogglesState (false);
     playButton.setClickingTogglesState (false);
@@ -173,8 +180,10 @@ CapturePanel::CapturePanel (MoceanVocalFXProcessor& p) : processor (p), rec (p.g
     clearButton.onClick = [this] { rec.requestClear(); showMessage ("Take cleared."); };
     loopButton.setToggleState (rec.isLooping(), dontSendNotification);
     loopButton.onClick  = [this] { rec.setLoop (loopButton.getToggleState()); };
-    saveFxButton.onClick  = [this] { saveAs (true); };
-    saveDryButton.onClick = [this] { saveAs (false); };
+    saveFxButton.onClick    = [this] { saveAs (Kind::Fx); };
+    saveDryButton.onClick   = [this] { saveAs (Kind::Dry); };
+    saveSwellButton.onClick = [this] { saveAs (Kind::Swell); };
+    saveSwellButton.setTooltip ("Save a reverse-reverb swell built from the first word of your take as a 24-bit WAV");
 
     bpmAtt = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, ParamIDs::capBpm, bpmSlider);
     bpmSlider.setTextBoxStyle (Slider::TextBoxLeft, false, 56, 20);
@@ -182,7 +191,7 @@ CapturePanel::CapturePanel (MoceanVocalFXProcessor& p) : processor (p), rec (p.g
     bpmLabel.setJustificationType (Justification::centredLeft);
 
     for (Component* c : std::initializer_list<Component*> { &recButton, &stopButton, &playButton, &loopButton, &clearButton,
-                                                            &saveFxButton, &saveDryButton, &dragFx, &dragDry, &waveform,
+                                                            &saveFxButton, &saveDryButton, &saveSwellButton, &dragFx, &dragDry, &dragSwell, &waveform,
                                                             &bpmSlider, &bpmLabel })
         addAndMakeVisible (c);
 
@@ -199,33 +208,31 @@ void CapturePanel::showMessage (const String& m, bool error)
     repaint (statusArea.toNearestInt().expanded (2));
 }
 
-File CapturePanel::writeForDrag (bool fx)
+File CapturePanel::writeFile (Kind kind, const File& file)
 {
-    const auto file = MoceanVocalFXProcessor::getExportFolder().getChildFile (timestampedName (fx));
-    const auto result = processor.exportTake (fx, file);
+    String info;
+    const auto result = kind == Kind::Swell ? processor.exportSwell (file, info)
+                                            : processor.exportTake (kind == Kind::Fx, file);
     if (result.failed()) { showMessage (result.getErrorMessage(), true); return {}; }
-    showMessage ("Saved " + file.getFileName() + " (also in Music/Mocean Vocal FX 1)");
+    showMessage (kind == Kind::Swell ? info : "Saved " + file.getFileName() + " (also in Music/Mocean Vocal FX 1)");
     return file;
 }
 
-void CapturePanel::saveAs (bool fx)
+void CapturePanel::saveAs (Kind kind)
 {
     if (rec.state() != State::Idle) { showMessage ("Press STOP before saving.", true); return; }
 
     auto folder = MoceanVocalFXProcessor::getExportFolder();
     folder.createDirectory();
-    chooser = std::make_unique<FileChooser> (fx ? "Save processed take" : "Save raw take",
-                                             folder.getChildFile (timestampedName (fx)), "*.wav");
+    chooser = std::make_unique<FileChooser> (kind == Kind::Fx ? "Save processed take" : (kind == Kind::Dry ? "Save raw take" : "Save reverse swell"),
+                                             folder.getChildFile (timestampedName ((int) kind)), "*.wav");
     chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles
                               | FileBrowserComponent::warnAboutOverwriting,
-                          [this, fx] (const FileChooser& fc)
+                          [this, kind] (const FileChooser& fc)
                           {
                               auto f = fc.getResult();
                               if (f == File()) return;
-                              f = f.withFileExtension ("wav");
-                              const auto r = processor.exportTake (fx, f);
-                              if (r.failed()) showMessage (r.getErrorMessage(), true);
-                              else            showMessage ("Saved " + f.getFullPathName());
+                              writeFile (kind, f.withFileExtension ("wav"));
                           });
 }
 
@@ -241,6 +248,9 @@ void CapturePanel::updateButtons()
     dragDry.setEnabled (idle && hasTake);
     dragFx.setEnabled (idle && rec.printLength() > 0);
     dragDry.setAlpha (dragDry.isEnabled() ? 1.0f : 0.35f);
+    saveSwellButton.setEnabled (idle && hasTake);
+    dragSwell.setEnabled (idle && hasTake);
+    dragSwell.setAlpha (dragSwell.isEnabled() ? 1.0f : 0.35f);
     dragFx.setAlpha (dragFx.isEnabled() ? 1.0f : 0.35f);
 }
 
@@ -295,7 +305,7 @@ void CapturePanel::resized()
     statusArea = top;
     r.removeFromTop (6.0f * s);
 
-    auto left = r.removeFromLeft (300.0f * s);
+    auto left = r.removeFromLeft (280.0f * s);
     auto row1 = left.removeFromTop (left.getHeight() * 0.5f).reduced (0, 3.0f * s);
     auto row2 = left.reduced (0, 3.0f * s);
     const float bw = row1.getWidth() / 3.0f;
@@ -309,13 +319,16 @@ void CapturePanel::resized()
     bpmLabel.setBounds (bpmArea.removeFromTop (12.0f * s).toNearestInt());
     bpmSlider.setBounds (bpmArea.toNearestInt());
 
-    auto right = r.removeFromRight (330.0f * s);
+    auto right = r.removeFromRight (420.0f * s);
     auto rTop = right.removeFromTop (right.getHeight() * 0.5f).reduced (0, 3.0f * s);
     auto rBot = right.reduced (0, 3.0f * s);
-    dragFx.setBounds  (rTop.removeFromLeft (rTop.getWidth() * 0.5f).reduced (4.0f * s, 0).toNearestInt());
-    dragDry.setBounds (rTop.reduced (4.0f * s, 0).toNearestInt());
-    saveFxButton.setBounds  (rBot.removeFromLeft (rBot.getWidth() * 0.5f).reduced (4.0f * s, 0).toNearestInt());
-    saveDryButton.setBounds (rBot.reduced (4.0f * s, 0).toNearestInt());
+    const float cw = rTop.getWidth() / 3.0f;
+    dragFx.setBounds    (rTop.removeFromLeft (cw).reduced (4.0f * s, 0).toNearestInt());
+    dragDry.setBounds   (rTop.removeFromLeft (cw).reduced (4.0f * s, 0).toNearestInt());
+    dragSwell.setBounds (rTop.reduced (4.0f * s, 0).toNearestInt());
+    saveFxButton.setBounds    (rBot.removeFromLeft (cw).reduced (4.0f * s, 0).toNearestInt());
+    saveDryButton.setBounds   (rBot.removeFromLeft (cw).reduced (4.0f * s, 0).toNearestInt());
+    saveSwellButton.setBounds (rBot.reduced (4.0f * s, 0).toNearestInt());
 
     waveform.setBounds (r.reduced (10.0f * s, 2.0f * s).toNearestInt());
 }

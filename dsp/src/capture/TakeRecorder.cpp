@@ -93,6 +93,7 @@ namespace ocean::dsp::capture
             for (int i = 0; i < numSamples; ++i)
             {
                 chunkPositions[static_cast<size_t> (i)] = -1;
+                chunkPlay[static_cast<size_t> (i)] = -1;
                 if (len >= cap) { setState (State::Idle); continue; }
                 const float l = L[i], r = R != nullptr ? R[i] : l;
                 takeBuf[0][static_cast<size_t> (len)] = l;
@@ -107,26 +108,32 @@ namespace ocean::dsp::capture
         if (st == State::Playing)
         {
             const int64_t len = takeLen.load();
+            const int64_t total = len + printLatency;     // play on through the FX latency
             int64_t pos = playPos.load();
             bool playing = true;
             for (int i = 0; i < numSamples; ++i)
             {
-                if (playing && pos >= len)
+                if (playing && pos >= total)
                 {
                     if (loop.load() && len > 0) { pos = 0; printLen = 0; }
                     else playing = false;
                 }
 
+                const auto si = static_cast<size_t> (i);
                 if (playing)
                 {
-                    chunkPositions[static_cast<size_t> (i)] = pos;
-                    L[i] = takeBuf[0][static_cast<size_t> (pos)];
-                    if (R != nullptr) R[i] = takeBuf[1][static_cast<size_t> (pos)];
+                    const int64_t printPos = pos - printLatency;
+                    chunkPositions[si] = (printPos >= 0 && printPos < len) ? printPos : -1;
+                    chunkPlay[si] = pos;
+                    const bool inTake = pos < len;
+                    L[i] = inTake ? takeBuf[0][static_cast<size_t> (pos)] : 0.0f;
+                    if (R != nullptr) R[i] = inTake ? takeBuf[1][static_cast<size_t> (pos)] : 0.0f;
                     ++pos;
                 }
                 else
                 {
-                    chunkPositions[static_cast<size_t> (i)] = -1;
+                    chunkPositions[si] = -1;
+                    chunkPlay[si] = -1;
                     L[i] = 0.0f;
                     if (R != nullptr) R[i] = 0.0f;
                 }
@@ -137,7 +144,10 @@ namespace ocean::dsp::capture
         }
 
         for (int i = 0; i < numSamples; ++i)
+        {
             chunkPositions[static_cast<size_t> (i)] = -1;
+            chunkPlay[static_cast<size_t> (i)] = -1;
+        }
     }
 
     void TakeRecorder::processOutput (const float* const* channels, int numChannels, int numSamples) noexcept
