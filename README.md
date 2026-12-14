@@ -7,6 +7,8 @@ A free vocal-effects plugin by **Mikey Ocean**, with two modules in one plugin:
 
 Formats: **VST3** (macOS and Windows), **AU** (macOS, passes `auval`), **Standalone**. **AAX** and **CLAP** are optional build switches (see below).
 
+> **UI:** opens in a beginner-friendly **Simple** view. Stutter: the big pad, one STUTTER knob, RATE (1/8, 1/16, 1/32), AUTO and LATCH. Reverse Reverb: one SWELL knob, LENGTH (1/4, 1/2, 1 bar) and NO LATENCY. **Advanced** shows every setting. The knobs are "water" knobs: the fill shows the value, and the water sloshes when the value moves (by hand, automation or presets).
+>
 > **Status:** Phase 4 done: final UI with the OCEAN logo, a live waveform display (input vs output, beat grid, stutter and swell markers), 13 factory presets plus your own presets (save, load, delete; factory presets also show up in your DAW's preset menu), click-to-pick the word for Capture swells, and full state recall. Phase 3 recap: Module B (Reverse Reverb) is complete: an original 8-line FDN reverb, "Swell Into Note" (lookahead with host latency compensation, swells only into phrase starts by default), zero-latency "Reversed Tail", tempo-synced chop, and Capture swells you can drag into your DAW. Phase 2 recap: Module A (Stutter) is complete: tempo-synced repeats, 1/8 → 1/32 build-up rolls, manual, MIDI, auto and pattern triggers, per-repeat pitch, reverse, gate, swing, pan and filter, all with click-free slice crossfades. A **Capture** strip records a vocal take (your mic in the standalone app, or the track in your DAW), plays it back through the effects while you perform, and saves or drags the processed WAV into your DAW. See [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 ## Repo layout
@@ -65,6 +67,9 @@ Listening and render harness (no DAW needed):
 ```
 CI also runs [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on every platform, and `auval -strict -v aufx Mvf1 Mkoc` on macOS.
 
+## The one-knob STUTTER control (`aIntensity`)
+A real, automatable parameter. At **50%** it changes nothing, so the Advanced settings are exactly what you hear. Below 50% it blends the stutter in (the stutter mix is scaled by 2 × the knob value). From 75% the repeats go one rate step faster, and from 90% a build-up roll is added (from your rate to two steps faster, over 1/2 bar). The big SWELL knob is the Reverse Reverb mix.
+
 ## Presets
 - 13 factory presets: Init, Hook Roll 1/8 > 1/32, Ad-Lib 1/16 Ping-Pong, Trap Triplet Chop, Pitch-Up Riser, Tape-Stop Drop, Auto Phrase-End Echo, Pattern Bounce 16, Swell Into Hook 1/2, Ghost Swell (Zero Latency), Dreamy Backverb Wash, Chopped Swell 1/16, Stutter Into Swell. They are defined in `plugin/source/Presets.cpp`.
 - User presets are saved as `.mvfxpreset` files in:
@@ -76,4 +81,6 @@ CI also runs [pluginval](https://github.com/Tracktion/pluginval) at strictness 1
 - Bundle ID: `com.mikeyocean.moceanvocalfx1`
 
 ## Licence
+The UI font is [Inter](https://github.com/rsms/inter) (SIL Open Font License 1.1, see `plugin/resources/fonts/Inter-LICENSE.txt`). The OCEAN logo belongs to Mikey Ocean.
+
 Built with [JUCE](https://juce.com), used under the JUCE 9 licence (the free Starter tier covers a free release) or the AGPLv3. The DSP and UI are original work. No third-party plugin code or assets are used.

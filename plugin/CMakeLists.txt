@@ -34,7 +34,9 @@ endif()
 
 juce_add_binary_data(MoceanVocalFX1Assets
     NAMESPACE MvfxAssets
-    SOURCES resources/ocean_logo.png)
+    SOURCES resources/ocean_logo.png
+            resources/fonts/Inter-Regular.ttf
+            resources/fonts/Inter-SemiBold.ttf)
 
 target_sources(MoceanVocalFX1 PRIVATE
     source/PluginProcessor.cpp

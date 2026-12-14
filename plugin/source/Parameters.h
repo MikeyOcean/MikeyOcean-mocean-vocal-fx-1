@@ -71,6 +71,7 @@ namespace ParamIDs
     inline constexpr const char* aAutoRel    = "aAutoRel";
     inline constexpr const char* aSteps      = "aSteps";
     inline constexpr const char* aSeed       = "aSeed";
+    inline constexpr const char* aIntensity  = "aIntensity";
 
     juce::String aStep (int i);   // "aStep01".."aStep16"
     juce::String aProb (int i);   // "aProb01".."aProb16"
@@ -87,6 +88,11 @@ struct StutterParamRefs
     void attach (juce::AudioProcessorValueTreeState&);
     ocean::dsp::stutter::Params read() const noexcept;
 
+    /** The one-knob STUTTER macro on top of the detailed settings. 0.5 = no change.
+        Below: blends the stutter in (mix x 2k). Above: faster rate (+1 step from 75%), and from 90% a
+        build-up roll from the rate to two steps faster. */
+    static void applyIntensity (ocean::dsp::stutter::Params&, float intensity) noexcept;
+
     std::atomic<float>* hold = nullptr;
     std::atomic<float>* latch = nullptr;
     std::atomic<float>* midiNote = nullptr;
@@ -96,7 +102,7 @@ private:
                        *rampOn{}, *rampStart{}, *rampEnd{}, *rampLen{}, *rampCurve{},
                        *decay{}, *fadeIn{}, *pitch{}, *pitchGlide{}, *reverse{}, *gate{}, *swing{},
                        *panMode{}, *panAmt{}, *xfade{}, *hp{}, *lp{}, *mix{}, *duck{},
-                       *trigMode{}, *thresh{}, *autoHold{}, *autoRel{}, *steps{}, *seed{};
+                       *trigMode{}, *thresh{}, *autoHold{}, *autoRel{}, *steps{}, *seed{}, *intensity{};
     std::array<std::atomic<float>*, ocean::dsp::stutter::kMaxSteps> stepOn {}, stepProb {};
 };
 

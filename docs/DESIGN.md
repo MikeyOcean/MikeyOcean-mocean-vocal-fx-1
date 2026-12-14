@@ -242,3 +242,10 @@ JUCE 8+ ships the AAX SDK, so the code side is just a CMake switch. Your side:
 - **Presets:** factory presets are defined in code on top of the defaults (adding parameters never breaks them) and exposed to hosts as programs. User presets are XML files in the app-data folder. The preset name is part of the saved state.
 - **State recall:** after `replaceState`, every parameter is pushed explicitly so switch and choice parameters come back to their exact saved value (pluginval checks this).
 - **Capture:** clicking the take waveform places a marker, and the swell is built from the first word after it.
+
+
+## 14. Simple view + visual polish (2026-12-13)
+- **Simple view by default** ("one-knobish", for beginners): pad + STUTTER knob (`aIntensity` macro) + RATE / AUTO / LATCH, and SWELL knob (`bMix`) + LENGTH + NO LATENCY. The Simple/Advanced choice is stored in the session (`uiAdvanced` state property, not automatable).
+- **`aIntensity`** is applied in `StutterParamRefs::read()` on top of the detailed settings and is neutral at 0.5. It only touches mix, rate and roll, so the Advanced controls stay truthful.
+- **Water knobs:** the fill level shows the value, with two wave layers, a surface sheen, bubbles and tilt. A 60 fps animator runs only while a knob is moving (any value change: mouse, automation, presets) and stops once the water settles (about 1.5 s). The STUTTER pad is a pool that ripples on every stutter repeat.
+- **Look:** embedded Inter font, deep-ocean gradient background, soft cards with shadows, pill switches with status LEDs, cleaner combo boxes and buttons.

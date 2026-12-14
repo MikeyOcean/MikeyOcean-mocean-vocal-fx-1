@@ -1,5 +1,5 @@
 // Renders the plugin UI to a PNG after playing audio through it (headless check of the live display).
-// Usage: plugin_ui_snapshot <vocal.wav> <out.png>
+// Usage: plugin_ui_snapshot <vocal.wav> <out.png> [advanced]
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "PluginProcessor.h"
@@ -41,7 +41,9 @@ int main (int argc, char** argv)
     proc->setCurrentProgram (12);   // Stutter Into Swell
     proc->prepareToPlay (sr, block);
 
-    std::unique_ptr<AudioProcessorEditor> editor (proc->createEditorIfNeeded());
+    if (argc > 3 && String (argv[3]) == "advanced")
+        proc->apvts.state.setProperty ("uiAdvanced", true, nullptr);
+    std::unique_ptr<AudioProcessorEditor> editor (proc->createEditorAndMakeActive());
     editor->setSize (1120, 940);
 
     // 6 s: vocal line on beats 0 and 4 (90 BPM), stutter held on beats 2..4

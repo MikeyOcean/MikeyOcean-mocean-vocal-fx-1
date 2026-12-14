@@ -51,3 +51,12 @@ if(MVFX_BUILD_PLUGIN)
     target_compile_definitions(plugin_ui_snapshot PRIVATE $<TARGET_PROPERTY:MoceanVocalFX1,COMPILE_DEFINITIONS>)
     target_compile_features(plugin_ui_snapshot PRIVATE cxx_std_17)
 endif()
+
+if(MVFX_BUILD_PLUGIN)
+    add_executable(plugin_knob_anim ${PROJECT_SOURCE_DIR}/tools/knob_anim.cpp)
+    target_link_libraries(plugin_knob_anim PRIVATE MoceanVocalFX1)
+    target_include_directories(plugin_knob_anim PRIVATE ${PROJECT_SOURCE_DIR}/plugin/source
+        $<TARGET_PROPERTY:MoceanVocalFX1,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(plugin_knob_anim PRIVATE $<TARGET_PROPERTY:MoceanVocalFX1,COMPILE_DEFINITIONS>)
+    target_compile_features(plugin_knob_anim PRIVATE cxx_std_17)
+endif()

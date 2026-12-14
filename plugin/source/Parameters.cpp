@@ -181,6 +181,8 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     a->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::aAutoRel), "Stutter Auto Release",
                                                         skewed (50.0f, 4000.0f, 500.0f, 1.0f), 400.0f, unit ("ms", 0)));
 
+    a->addChild (std::make_unique<AudioParameterFloat> (pid (ParamIDs::aIntensity), "Stutter Intensity",
+                                                        NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.5f, percent()));
     addChoice (*a, ParamIDs::aSteps, "Stutter Pattern Steps", kSteps, 1);
     a->addChild (std::make_unique<AudioParameterInt> (pid (ParamIDs::aSeed), "Stutter Pattern Seed", 1, 9999, 1));
     for (int i = 0; i < st::kMaxSteps; ++i)
@@ -216,7 +218,7 @@ void StutterParamRefs::attach (AudioProcessorValueTreeState& s)
     xfade = get (ParamIDs::aXfade);          hp = get (ParamIDs::aHP);              lp = get (ParamIDs::aLP);
     mix = get (ParamIDs::aMix);              duck = get (ParamIDs::aDuck);          trigMode = get (ParamIDs::aTrigMode);
     thresh = get (ParamIDs::aThresh);        autoHold = get (ParamIDs::aAutoHold);  autoRel = get (ParamIDs::aAutoRel);
-    steps = get (ParamIDs::aSteps);          seed = get (ParamIDs::aSeed);
+    steps = get (ParamIDs::aSteps);          seed = get (ParamIDs::aSeed);          intensity = get (ParamIDs::aIntensity);
 
     for (int i = 0; i < st::kMaxSteps; ++i)
     {
@@ -268,7 +270,22 @@ st::Params StutterParamRefs::read() const noexcept
         p.stepOn[i]   = on (stepOn[i]);
         p.stepProb[i] = stepProb[i]->load();
     }
+    applyIntensity (p, intensity->load());
     return p;
+}
+
+void StutterParamRefs::applyIntensity (st::Params& p, float k) noexcept
+{
+    k = jlimit (0.0f, 1.0f, k);
+    p.mix *= jmin (1.0f, 2.0f * k);                       // 0..50 %: blend the stutter in
+    if (k >= 0.75f) p.rateIndex = jmin (st::kNumRates - 1, p.rateIndex + 1);   // 75 %+: one step faster
+    if (k >= 0.9f && ! p.rampOn)                         // 90 %+: build-up roll
+    {
+        p.rampOn = true;
+        p.rampStart = jmax (0, p.rateIndex - 1);
+        p.rampEnd = jmin (st::kNumRates - 1, p.rateIndex + 1);
+        p.rampLenIndex = 2;                               // 1/2 bar
+    }
 }
 
 //==============================================================================

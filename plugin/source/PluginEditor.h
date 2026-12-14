@@ -12,7 +12,9 @@ namespace Theme
     inline const juce::Colour panel      { 0xff121c24 };
     inline const juce::Colour panelHi    { 0xff182630 };
     inline const juce::Colour outline    { 0xff1f2e3a };
-    inline const juce::Colour accent     { 0xff19c3b5 };   // ocean teal
+    inline const juce::Colour accent       { 0xff19c3b5 };   // ocean teal
+    inline const juce::Colour accentBright { 0xff5ef2e4 };   // water surface
+    inline const juce::Colour accentDeep   { 0xff0a5f6e };   // deep water
     inline const juce::Colour accent2    { 0xffff6f61 };   // coral (active stutter)
     inline const juce::Colour text       { 0xffe6f1f3 };
     inline const juce::Colour textDim    { 0xff7d9199 };
@@ -30,9 +32,13 @@ public:
     void refresh();
 
 private:
+    struct Ripple { float age = 0.0f; };
     juce::RangedAudioParameter& hold;
     MoceanVocalFXProcessor::UiStatus& status;
     bool pressed = false, lit = false;
+    float phase = 0.0f;
+    int lastRepeat = -1;
+    std::vector<Ripple> ripples;
 };
 
 //==============================================================================
@@ -61,6 +67,32 @@ private:
 };
 
 //==============================================================================
+/** Big pill of 2-4 choices bound to a choice parameter (Simple view: RATE, LENGTH). */
+class SegmentedChoice final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    SegmentedChoice (juce::RangedAudioParameter&, std::vector<std::pair<int, juce::String>> options);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    std::vector<std::pair<int, juce::String>> options;
+    juce::ParameterAttachment attachment;
+    int current = -1;
+};
+
+/** A switch that sets a choice parameter to `onIndex` when on and `offIndex` when off (Simple view: AUTO, NO LATENCY). */
+class ChoiceToggle final : public juce::ToggleButton
+{
+public:
+    ChoiceToggle (juce::RangedAudioParameter&, const juce::String& text, int onIndex, int offIndex);
+
+private:
+    juce::ParameterAttachment attachment;
+    int onIndex, offIndex;
+};
+
+//==============================================================================
 class MoceanVocalFXEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -79,6 +111,11 @@ private:
     struct LookAndFeel final : juce::LookAndFeel_V4
     {
         LookAndFeel();
+        ~LookAndFeel() override;
+        juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
+        void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+        juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
+        juce::Typeface::Ptr regular, semibold;
         void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                                float start, float end, juce::Slider&) override;
         void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
@@ -105,8 +142,17 @@ private:
     Cell* find (const juce::String& id);
     void layoutRow (juce::Rectangle<float> row, const juce::StringArray& ids, float scale);
 
+    /** Animates the water in knobs after their value changes. */
+    struct WaterAnimator final : juce::Timer
+    {
+        void stir (juce::Slider&);
+        void timerCallback() override;
+        juce::Array<juce::Slider*> knobs;
+    };
+
     MoceanVocalFXProcessor& processor;
-    LookAndFeel lnf;
+    juce::SharedResourcePointer<LookAndFeel> lnf;   // shared by all open editors; also the default look (fonts)
+    WaterAnimator water;
     juce::TooltipWindow tooltips { this, 500 };
 
     std::vector<std::unique_ptr<Cell>> cells;
@@ -126,6 +172,24 @@ private:
     void askSavePreset();
     void askDeletePreset();
     juce::ScopedMessageBox deleteBox;
+
+    // ---- Simple view ------------------------------------------------------------------------------
+    bool isAdvanced() const;
+    void setAdvanced (bool);
+    void updateViewVisibility();
+    void layoutSimple (float s);
+    juce::Slider& makeBigKnob (const juce::String& id, const juce::String& tip);
+
+    juce::TextButton simpleTab { "SIMPLE" }, advancedTab { "ADVANCED" };
+    std::vector<std::unique_ptr<juce::Slider>> bigKnobs;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> bigKnobAtts;
+    juce::Slider* stutterKnob = nullptr;
+    juce::Slider* swellKnob = nullptr;
+    std::unique_ptr<SegmentedChoice> rateChoice, lengthChoice;
+    std::unique_ptr<ChoiceToggle> autoToggle, noLatencyToggle;
+    juce::ToggleButton simpleLatch { "LATCH" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> simpleLatchAtt;
+    juce::Rectangle<float> simpleTextA, simpleTextB, bigLabelA, bigLabelB, rateLabel, lengthLabel;
 
     juce::Rectangle<float> sectionA, sectionB, statusArea;
     juce::String statusText;
