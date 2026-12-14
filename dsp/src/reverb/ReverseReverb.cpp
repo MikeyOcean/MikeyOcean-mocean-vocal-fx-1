@@ -73,6 +73,8 @@ namespace ocean::dsp::reverb
         dryMask = dryCap - 1;
 
         for (auto& buf : inBuf)   for (auto& ch : buf) ch.assign (static_cast<size_t> (maxWin), 0.0f);
+        for (auto& e : winEnv)    e.assign (static_cast<size_t> (maxWin / kEnvBlock + 2), 0.0f);
+        winPeak = { 0.0f, 0.0f };
         for (auto& buf : tailBuf) for (auto& ch : buf) ch.assign (static_cast<size_t> (maxWin), 0.0f);
         zCap = maxWin + xfMax;
         for (auto& buf : zBuf)    for (auto& ch : buf) ch.assign (static_cast<size_t> (zCap), 0.0f);
@@ -148,10 +150,12 @@ namespace ocean::dsp::reverb
             if (L >= 64 && W >= static_cast<int> (kMinWindowSeconds * sr))
             {
                 // Skip silent windows (saves CPU, and there is nothing to swell into).
-                float peak = 0.0f;
-                for (int i = 0; i < L; ++i)
-                    peak = std::max ({ peak, std::abs (inBuf[static_cast<size_t> (inCur)][0][static_cast<size_t> (i)]),
-                                             std::abs (inBuf[static_cast<size_t> (inCur)][1][static_cast<size_t> (i)]) });
+                // Peak and a 64-sample envelope are tracked while collecting, so closing a window is cheap
+                // (no full-window scans in one audio block).
+                const float peak = winPeak[static_cast<size_t> (inCur)];
+                const auto& envCur  = winEnv[static_cast<size_t> (inCur)];
+                const auto& envPrev = winEnv[static_cast<size_t> (inCur ^ 1)];
+                const int blocks = (L + kEnvBlock - 1) / kEnvBlock;
                 // Phrases: a swell only leads into a phrase start: the first word of this window must follow a
                 // quiet stretch (150-500 ms, looking back into the previous window). The swell then peaks on
                 // that word rather than on the window edge.
@@ -161,23 +165,28 @@ namespace ocean::dsp::reverb
                 {
                     const float thr = 0.1f * peak;   // -20 dB of this window's loudest moment
                     const auto& cur = inBuf[static_cast<size_t> (inCur)];
-                    const auto& prev = inBuf[static_cast<size_t> (inCur ^ 1)];
                     auto loud = [thr] (const std::array<std::vector<float>, 2>& b, int i)
                     {
                         return std::abs (b[0][static_cast<size_t> (i)]) >= thr || std::abs (b[1][static_cast<size_t> (i)]) >= thr;
                     };
 
-                    int onsetIdx = 0;
+                    // first loud 64-sample block, then the exact sample inside it
+                    int b0 = 0;
+                    while (b0 < blocks && envCur[static_cast<size_t> (b0)] < thr) ++b0;
+                    int onsetIdx = std::min (b0 * kEnvBlock, L);
                     while (onsetIdx < L && ! loud (cur, onsetIdx)) ++onsetIdx;
 
+                    // quiet before it (block resolution), looking back into the previous window if needed
                     const int quietNeeded = std::clamp (W / 4, static_cast<int> (0.15 * sr), static_cast<int> (0.5 * sr));
+                    const int quietBlocks = (quietNeeded + kEnvBlock - 1) / kEnvBlock;
+                    const int prevBlocks = (prevWindowLen + kEnvBlock - 1) / kEnvBlock;
                     bool quiet = true;
-                    for (int k = 1; k <= quietNeeded && quiet; ++k)
+                    for (int k = 1; k <= quietBlocks && quiet; ++k)
                     {
-                        const int i = onsetIdx - k;
-                        if (i >= 0)                   quiet = ! loud (cur, i);
-                        else if (prevWindowLen + i >= 0) quiet = ! loud (prev, prevWindowLen + i);
-                        else break;                   // before any recorded audio: counts as quiet
+                        const int bi = b0 - k;
+                        if (bi >= 0)                   quiet = envCur[static_cast<size_t> (bi)] < thr;
+                        else if (prevBlocks + bi >= 0) quiet = envPrev[static_cast<size_t> (prevBlocks + bi)] < thr;
+                        else break;                    // before any recorded audio: counts as quiet
                     }
                     wanted = quiet;
                     offset = std::max (0, onsetIdx - static_cast<int> (0.005 * sr));
@@ -355,8 +364,15 @@ namespace ocean::dsp::reverb
             {
                 if (winPos < maxWin)
                 {
-                    inBuf[static_cast<size_t> (inCur)][0][static_cast<size_t> (winPos)] = srcL + fbIn;
-                    inBuf[static_cast<size_t> (inCur)][1][static_cast<size_t> (winPos)] = srcR + fbIn;
+                    const float xl = srcL + fbIn, xr = srcR + fbIn;
+                    inBuf[static_cast<size_t> (inCur)][0][static_cast<size_t> (winPos)] = xl;
+                    inBuf[static_cast<size_t> (inCur)][1][static_cast<size_t> (winPos)] = xr;
+                    const float a = std::max (std::abs (xl), std::abs (xr));
+                    auto& env = winEnv[static_cast<size_t> (inCur)][static_cast<size_t> (winPos / kEnvBlock)];
+                    if ((winPos % kEnvBlock) == 0) env = 0.0f;          // lazily cleared as the window fills
+                    env = std::max (env, a);
+                    if (winPos == 0) winPeak[static_cast<size_t> (inCur)] = 0.0f;
+                    winPeak[static_cast<size_t> (inCur)] = std::max (winPeak[static_cast<size_t> (inCur)], a);
                 }
             }
             else

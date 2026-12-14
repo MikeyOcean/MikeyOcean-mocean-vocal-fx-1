@@ -104,6 +104,9 @@ namespace ocean::dsp::reverb
         const double scale = sizeToScale (sizeSmoothed);
         const double damp = std::min (static_cast<double> (current.dampHz), 0.45 * sr);
         const auto a = static_cast<float> (1.0 - std::exp (-2.0 * kPi * damp / sr));
+        for (size_t st = 0; st < kStages; ++st)
+            for (size_t c = 0; c < N; ++c)
+                diffCur[st][c] = std::max (1, static_cast<int> (diffLen[st][c] * scale + 0.5));
         for (size_t i = 0; i < N; ++i)
         {
             curLen[i] = baseLen[i] * scale;
@@ -134,14 +137,13 @@ namespace ocean::dsp::reverb
         std::array<float, N> x;
         for (size_t c = 0; c < N; ++c) x[c] = (c % 2 == 0) ? pl : pr;
 
-        const double scale = sizeToScale (sizeSmoothed);
         for (size_t s = 0; s < kStages; ++s)
         {
             for (size_t c = 0; c < N; ++c)
             {
                 auto& d = diff[s][c];
                 d.push (x[c]);
-                x[c] = d.read (std::max (1.0, diffLen[s][c] * scale)) * diffSign[s][c];
+                x[c] = d.readInt (diffCur[s][c]) * diffSign[s][c];   // whole-sample taps, updated every 32 samples
             }
             hadamard8 (x);
         }

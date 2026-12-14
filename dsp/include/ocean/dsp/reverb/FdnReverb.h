@@ -75,7 +75,7 @@ namespace ocean::dsp::reverb
 
         Delay preL, preR;
         std::array<std::array<Delay, N>, kStages> diff;
-        std::array<std::array<int, N>, kStages> diffLen {};
+        std::array<std::array<int, N>, kStages> diffLen {}, diffCur {};
         std::array<std::array<float, N>, kStages> diffSign {};
 
         std::array<Delay, N> lines;

@@ -149,6 +149,9 @@ namespace ocean::dsp::reverb
         // swell mode
         std::array<std::array<std::vector<float>, 2>, 2> inBuf;    // [buffer][channel]
         int inCur = 0;
+        static constexpr int kEnvBlock = 64;
+        std::array<std::vector<float>, 2> winEnv;     // per-window 64-sample peak envelope
+        std::array<float, 2> winPeak { 0.0f, 0.0f };
         float prevWindowPeak = 0.0f;
         int prevWindowLen = 0;
         std::array<std::array<std::vector<float>, 2>, 3> zBuf;     // [buffer][channel]

@@ -60,3 +60,12 @@ if(MVFX_BUILD_PLUGIN)
     target_compile_definitions(plugin_knob_anim PRIVATE $<TARGET_PROPERTY:MoceanVocalFX1,COMPILE_DEFINITIONS>)
     target_compile_features(plugin_knob_anim PRIVATE cxx_std_17)
 endif()
+
+if(MVFX_BUILD_PLUGIN)
+    add_executable(plugin_cpu_profile ${PROJECT_SOURCE_DIR}/tools/cpu_profile.cpp)
+    target_link_libraries(plugin_cpu_profile PRIVATE MoceanVocalFX1)
+    target_include_directories(plugin_cpu_profile PRIVATE ${PROJECT_SOURCE_DIR}/plugin/source
+        $<TARGET_PROPERTY:MoceanVocalFX1,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(plugin_cpu_profile PRIVATE $<TARGET_PROPERTY:MoceanVocalFX1,COMPILE_DEFINITIONS>)
+    target_compile_features(plugin_cpu_profile PRIVATE cxx_std_17)
+endif()
